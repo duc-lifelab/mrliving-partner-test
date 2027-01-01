@@ -130,11 +130,13 @@ window.Send = (() => {
   function talk(v, s) {   // 朕彰的原句。隔天才傳就不寫「今日」「今天」
     const on = promo()?.show >= D.today(), td = gap(v) === 0, l = L(v, s), hot = l.filter(i => i.mark === 'buy' || i.mark === 'love'), nm = wareT(s.kind === 'quote' && hot.length ? hot : l);
     const what = nm + { cat: '尺寸規格', quote: '參考報價', both: '尺寸規格、參考報價' }[s.kind] + (on ? '跟本檔活動' : '');
-    const me = window.partnerName?.() || '門市專員';
-    return `感謝蒞臨新莊門市，我是${td ? '今日' : ''}服務您們的${me}😊\n上方整理了${td ? '今天' : '您'}看的${what}，${s.add.includes('home') ? '方便您跟家人一起看～' : '給您參考～'}`
-      + (s.add.includes('pic') ? '\n想看擺在家裡的感覺，也可傳照片給我，幫您配置示意圖唷！' : '')
-      + '\n\n✨款式確認沒問題\n可以在Line聯繫我，為您查看貨況、線上開單，免多跑一趟唷\n\n✨想再來門市體驗\n可先訊息詢問我是否上班，方便接續幫您服務，不用重新溝通需求唷😄';
+    const F = { 今日: td ? '今日' : '', 今天或您: td ? '今天' : '您', 整理內容: what, 結尾語: s.add.includes('home') ? '方便您跟家人一起看～' : '給您參考～' };
+    const x = Chase.fill(v, Chase.tpl('hello').replace(/〔(今日|今天或您|整理內容|結尾語)〕/g, (m, k) => F[k]));
+    if (!s.add.includes('pic')) return x;
+    const n = x.indexOf('\n\n'), pic = '\n' + Chase.fill(v, Chase.tpl('helloPic'));   // 加在第一段後面
+    return n < 0 ? x + pic : x.slice(0, n) + pic + x.slice(n);
   }
+  const forget = () => mem.forEach(x => { x.txt = null });   // 公版改了，訊息重新帶
   const did = (v, k) => { if (v?.id && mem.has(v.id)) mem.get(v.id).done.add(k) };
 
   const pack = v => { const s = mem.get(v?.id); return s && { kind: s.kind, add: s.add, txt: s.txt, pick: !!s.pick, done: [...s.done], cut: [...s.cut] } };   // 頁面重開也接得回來
@@ -150,12 +152,12 @@ window.Send = (() => {
     const grow = () => { const t = $('#sm', el); if (t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px' } };
     const top = (t, d, b) => `<div class="top"><div><h2>${t}</h2>${d ? `<p class="hint">${d}</p>` : ''}</div>${b}</div>`;
     function draw() {
-      const y = el.scrollTop, l = L(v, s), miss = l.filter(i => Catalog.price(i, l).miss);
+      s.txt ??= talk(v, s); const y = el.scrollTop, l = L(v, s), miss = l.filter(i => Catalog.price(i, l).miss);
       main.innerHTML = `<div class="seg" data-kind style="margin-bottom:12px">${KIND.map(([a, b]) => `<button data-a="${a}" class="${s.kind === a ? 'on' : ''}" aria-pressed="${s.kind === a}">${b}</button>`).join('')}</div>
       <section class="card" id="s-line">${top('LINE 名稱', '貼到 CAAC 搜尋欄找客人', '<button class="btn" data-line>複製</button>')}<input id="sl" value="${esc(v.line)}" aria-label="LINE 名稱" placeholder="還沒填 LINE 名稱" autocomplete="off" autocapitalize="off" enterkeyhint="done"></section>
       ${cat() ? `<section class="card" id="s-pdf">${top('產品目錄 PDF', '<span data-st></span>', '<button class="btn" data-pdf disabled>下載</button>')}<div class="strip" data-strip hidden></div>${v.items.length > 1 ? `<details${s.pick ? ' open' : ''}><summary>挑品項（放 ${l.length} 件${s.cut.size && l.length < v.items.length ? `，拿掉 ${v.items.length - l.length} 件` : ''}）</summary><div class="chips">${v.items.map(i => { const w = QB.words(i), off = s.cut.has(i.uid); return `<button class="chip${off ? ' off' : ' on'}" data-cut="${i.uid}" aria-pressed="${!off}">${esc([w.t, w.s].filter(Boolean).join(' '))}</button>` }).join('')}</div></details>` : ''}${miss.length ? `<p class="hint warn">${miss.length} 項沒填價格，目錄會寫「價格另外問」。</p>` : ''}</section>` : ''}
       ${s.kind !== 'cat' ? `<section class="card" id="s-quote">${top('參考報價', by(v, 'buy', 'love').length ? '打開後一張一張複製' : '先把品項標「確定要」或「很喜歡」', `<button class="btn" data-quote ${by(v, 'buy', 'love').length ? '' : 'disabled'}>打開</button>`)}</section>` : ''}
-      <section class="card" id="s-talk">${top('訊息', '', '<button class="btn" data-talk>複製</button>')}<div class="chips">${ADD.map(([a, b]) => `<button class="chip${s.add.includes(a) ? ' on' : ''}" data-add="${a}" aria-pressed="${s.add.includes(a)}">${b}</button>`).join('')}</div><textarea id="sm" aria-label="訊息內容">${esc(s.txt)}</textarea></section>
+      <section class="card" id="s-talk">${top('訊息', '', '<button class="btn" data-talk>複製</button>')}<div class="chips">${ADD.map(([a, b]) => `<button class="chip${s.add.includes(a) ? ' on' : ''}" data-add="${a}" aria-pressed="${s.add.includes(a)}">${b}</button>`).join('')}</div><textarea id="sm" aria-label="訊息內容">${esc(s.txt)}</textarea><p class="hint" style="margin:8px 0 0">在這裡改字，只影響這一次。<button class="lk" data-tpl>改公版</button></p></section>
       <button class="btn soft" data-all style="width:100%">全部傳完，標記已傳</button>`;
       marks(); grow(); show(); el.scrollTop = y; if (cat()) build();
     }
@@ -187,7 +189,7 @@ window.Send = (() => {
       if (b = h('[data-cut]')) { const u = b.dataset.cut; s.rest = 0; s.cut.has(u) ? s.cut.delete(u) : s.cut.add(u); say(); return draw() }
       if (h('[data-line]')) { if (!who()) return $('#sl', el).focus(); if (await copy(who(), '已複製，到 CAAC 搜尋客人')) { s.done.add('line'); marks() } return }
       if (h('[data-talk]')) { if (await copy(s.txt, '已複製，到 CAAC 貼上')) { s.done.add('talk'); marks() } return }
-      if (h('[data-quote]')) return quote(v); if (h('[data-re]')) { busy = ''; build.now = ''; s.rest = 0; return build() }
+      if (h('[data-tpl]')) return Chase.editHello(); if (h('[data-quote]')) return quote(v); if (h('[data-re]')) { busy = ''; build.now = ''; s.rest = 0; return build() }
       if (b = h('[data-n]')) return copyImg({ name: '產品目錄', file: s.out[+b.dataset.n] });
       if (h('[data-pdf]')) {
         const no = () => toast('這裡存不了 PDF，先點小圖一張一張複製'); if (!dl) return no(); const nm = who().replace(/[\\/:*?"<>|.]+/g, ' ').trim();
@@ -199,5 +201,5 @@ window.Send = (() => {
     draw();
   }
   const dims = u => new Promise((ok, no) => { const m = new Image(); m.onload = () => ok([m.naturalWidth, m.naturalHeight]); m.onerror = no; m.src = u });
-  return { open: openPage, did, pack, unpack, talk, state };
+  return { forget, open: openPage, did, pack, unpack, talk, state };
 })();

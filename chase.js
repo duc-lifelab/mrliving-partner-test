@@ -113,8 +113,11 @@ window.Chase = (() => {
     long: '〔客人名稱〕 〔早安／午安〕😊 我是新莊門市的朕彰\n\n📌 想到之前您有來門市看〔商品〕，後來有找到最喜歡的款式了嗎？\n\n📢 這邊順手把〔優惠到哪天〕的優惠整理成一張圖，給您做個參考~\n\n之後不管想再了解其它款式、確認貨況，或需要線上協助，隨時為您服務唷😊',
     price: '〔客人名稱〕 〔早安／午安〕😊 我是朕彰～\n\n🧾 幫您把〔報價商品〕的折扣、贈品、運費都算進去，總共省多少整理在圖裡了。\n這檔優惠〔優惠到哪天〕。\n\n確認好的話也能直接線上開單，省得再跑一趟門市唷✨',
     ext: '〔客人名稱〕 〔早安／午安〕😊 我是新莊門市的朕彰～\n\n📢 跟您說一聲，上次分享的檔期優惠有延長唷！\n這檔〔優惠到哪天〕，細節我整理在圖裡了。\n\n📌 如果您還在考慮〔商品〕，可以趁這次再看看～\n\n想確認貨況或線上開單，隨時跟我說就好✨',
-    new: '〔客人名稱〕 〔早安／午安〕😊 我是新莊門市的朕彰～\n\n📢 門市有新的檔期活動了，跟您分享一下！\n這檔優惠〔優惠到哪天〕，細節我整理在圖裡了。\n\n📌 如果您還在考慮〔商品〕，可以參考看看～\n\n想確認貨況或線上開單，隨時跟我說就好✨'
+    new: '〔客人名稱〕 〔早安／午安〕😊 我是新莊門市的朕彰～\n\n📢 門市有新的檔期活動了，跟您分享一下！\n這檔優惠〔優惠到哪天〕，細節我整理在圖裡了。\n\n📌 如果您還在考慮〔商品〕，可以參考看看～\n\n想確認貨況或線上開單，隨時跟我說就好✨',
+    hello: '感謝蒞臨新莊門市，我是〔今日〕服務您們的朕彰😊\n上方整理了〔今天或您〕看的〔整理內容〕，〔結尾語〕\n\n✨款式確認沒問題\n可以在Line聯繫我，為您查看貨況、線上開單，免多跑一趟唷\n\n✨想再來門市體驗\n可先訊息詢問我是否上班，方便接續幫您服務，不用重新溝通需求唷😄',
+    helloPic: '想看擺在家裡的感覺，也可傳照片給我，幫您配置示意圖唷！'
   };
+  const HELLO = ['第一則訊息', ['hello', 'helloPic']], KN = { hello: '客人剛離開', helloPic: '想看擺放（加一句）' };
   const ADD = {
     rush: ['越快越好', '🚚 如果您比較急，我可以先幫您查現貨，有現貨的話最快〔最快送貨日〕起就能安排配送～'],
     month: ['〔月〕收到', '🚚 想〔收貨月份〕收到的話要早點安排，我可以先幫您看一下〔商品〕的貨況～'],
@@ -128,7 +131,7 @@ window.Chase = (() => {
   };
   const TIME = ['rush', 'month', 'pre', 'post', 'later'], own1 = k => talk().own?.find(o => o.id === k);
   /* 可以自動帶入的欄位，分四類、四種顏色。舊名字存過的公版會自動換成新名字 */
-  const FLD = [['客人', 'c1', ['客人名稱', '早安／午安']], ['商品', 'c2', ['商品', '報價商品', '缺貨商品']], ['時間', 'c3', ['最快送貨日', '收貨月份', '下批到貨日']], ['優惠', 'c4', ['優惠到哪天', '活動名稱']]];
+  const FLD = [['客人', 'c1', ['客人名稱', '早安／午安']], ['商品', 'c2', ['商品', '報價商品', '缺貨商品']], ['時間', 'c3', ['最快送貨日', '收貨月份', '下批到貨日']], ['優惠', 'c4', ['優惠到哪天', '活動名稱']], ['剛離開', 'c3', ['今日', '今天或您', '整理內容', '結尾語']]];
   const FC = Object.fromEntries(FLD.flatMap(([, c, l]) => l.map(x => [x, c]))), FR = new RegExp(`〔(${Object.keys(FC).join('|')})〕`, 'g');
   const OLDF = { 名稱: '客人名稱', 問候: '早安／午安', 活動: '優惠到哪天', 最快: '最快送貨日', 月: '收貨月份', 缺貨款: '缺貨商品', 到貨: '下批到貨日' };
   const conv = (x, price) => { const y = String(x || '').replace(/〔(.+?)〕/g, (m, k) => OLDF[k] ? `〔${OLDF[k]}〕` : m); return price ? y.replaceAll('〔商品〕', '〔報價商品〕') : y };
@@ -137,7 +140,8 @@ window.Chase = (() => {
     for (const k in T.tpl) T.tpl[k] = conv(T.tpl[k], k === 'price'); for (const k in T.add) T.add[k] = conv(T.add[k]); (T.own || []).forEach(o => o.text = conv(o.text)); T.v = 2; return T;
   };
   const kindT = (k, x) => KIND[k] || own1(k)?.t || x?.kn || '自己聯絡';
-  const tpl = k => { const raw = k.startsWith('own') ? own1(k)?.text || TPL.visit : talk().tpl?.[k] || TPL[k]; const me = window.partnerName?.(); return me ? raw.replaceAll('朕彰', me) : raw.replaceAll('新莊門市的朕彰', '新莊門市專員').replaceAll('朕彰', '新莊門市專員'); }, addT = k => k.startsWith('own') ? own1(k)?.text || '' : talk().add?.[k.split(':')[0]] || ADD[k.split(':')[0]][1];
+  const sign = raw => { const me = window.partnerName?.(); return me ? raw.replaceAll('朕彰', me) : raw.replaceAll('新莊門市的朕彰', '新莊門市專員').replaceAll('您們的朕彰', '您們的門市專員').replaceAll('朕彰', '新莊門市專員') };
+  const tpl = k => sign(k.startsWith('own') ? own1(k)?.text || TPL.visit : talk().tpl?.[k] || TPL[k]), addT = k => k.startsWith('own') ? own1(k)?.text || '' : talk().add?.[k.split(':')[0]] || ADD[k.split(':')[0]][1];
   const saveTalk = () => { S.talk.at = Date.now(); S.talk.v = 2; store.set('talk', S.talk); Chase.onTalk?.(S.talk) };
   /* 今天能選哪些加句：排不到的月份、過完年的「年前」自己會消失 */
   function addOpts(v) {
@@ -172,7 +176,7 @@ window.Chase = (() => {
     const h = new Date().getHours(), P = sale(), m = {}, mo = mon ? +mon.slice(5) : +(v.due || '').match(/^\d{4}\/(\d{1,2})/)?.[1] || '';
     for (const i of [...q.lead, ...q.date]) { const d = etaOf(i); if (d) (m[d] ||= new Set()).add(nameOf(i)) }
     const G = Object.keys(m).sort(), of = l => `【${[...new Set(l.flatMap(d => [...m[d]]))].join('、')}】`;
-    const one = { 客人名稱: (v.line || '').trim(), '早安／午安': h < 11 ? '早安' : h < 18 ? '午安' : '晚安', 商品: wareT(v.items), 報價商品: wareT(mine(v)), 最快送貨日: ` ${D.md(firstDay(v))} `, 收貨月份: mo && ` ${mo} 月`, 優惠到哪天: P, 活動名稱: P && promo()?.name || '' };
+    const one = { 客人名稱: (v.line || '').trim(), '早安／午安': h < 11 ? '早安' : h < 18 ? '午安' : '晚安', 商品: wareT(v.items), 報價商品: wareT(mine(v)), 最快送貨日: ` ${D.md(firstDay(v))} `, 收貨月份: mo && ` ${mo} 月`, 優惠到哪天: P, 活動名稱: P && promo()?.name || '', 今日: '今日', 今天或您: '今天', 整理內容: '餐椅尺寸規格跟本檔活動', 結尾語: '給您參考～' };
     return text.split('\n').flatMap(x => {
       const u = [...x.matchAll(FR)].map(a => a[1]), put = g => x.replace(FR, (a, k) => w(k, g[k] ?? one[k]));
       if (!P && /檔期活動/.test(x) || u.some(k => k in one && k !== '客人名稱' && !one[k])) return [];
@@ -376,7 +380,7 @@ window.Chase = (() => {
   const GOAL = [['關心一下', ['visit', 'long']], ['提醒優惠快結束', ['ext', 'new']], ['幫他算清楚', ['price']], ['幫他先查貨', ['stock']], ['幫他拿主意', ['pick', 'family']]];
   const GOAL2 = [['跟他說交期', ['lead', 'date']], ['約收貨時間', ['rush', 'month', 'pre', 'post', 'later']], ['多幫他一點', ['keep', 'home']]];
   const drafts = new Map(), isB = k => k in TPL, isO = k => k.startsWith('own');
-  const nameK = k => isB(k) ? KIND[k] : isO(k) ? drafts.get(k)?.t ?? own1(k)?.t ?? '' : ADD[k][0].replace('〔月〕', '幾月'), orig = k => isB(k) ? TPL[k] : isO(k) ? '' : ADD[k][1], savedT = k => isO(k) ? own1(k)?.text || '' : isB(k) ? tpl(k) : addT(k);
+  const nameK = k => isB(k) ? KIND[k] || KN[k] : isO(k) ? drafts.get(k)?.t ?? own1(k)?.t ?? '' : ADD[k][0].replace('〔月〕', '幾月'), orig = k => isB(k) ? sign(TPL[k]) : isO(k) ? '' : ADD[k][1], savedT = k => isO(k) ? own1(k)?.text || '' : isB(k) ? tpl(k) : addT(k);
   const textK = k => drafts.get(k)?.text ?? savedT(k), chg = k => !isO(k) && savedT(k) !== orig(k), fldT = (x, c = FC[x]) => `<span class="tf ${c}">${x}</span>`;
   const demo = () => {   // 範例客人：看了三款，只有餐椅標「很喜歡」
     const it = (p, mark, o) => { const x = S.prod[p]?.items.find(i => i.size && i.price); return { uid: p, id: x?.id, name: x?.name || p, type: S.prod[p]?.type, mark, ...o } }, td = D.today();
@@ -390,13 +394,14 @@ window.Chase = (() => {
   function tkHome(on) {
     const card = add => ([t, ks]) => { const f = [...new Set(ks.flatMap(k => [...textK(k).matchAll(FR)].map(m => m[1])))].filter(x => x !== '早安／午安'), tag = ks.some(k => drafts.has(k)) ? '<span class="tag a">還沒儲存</span>' : ks.includes(on) ? '<span class="tag">這次用的</span>' : ks.some(chg) ? '<span class="tag g">你改過</span>' : ''; return `<button class="card gk" data-g="${ks.join()}"><b>${esc(t)}${tag}</b><small>${add}${ks.map(k => esc(nameK(k))).join('・')}</small>${f.length ? `<span class="tfs">${f.map(x => fldT(x)).join('')}</span>` : ''}</button>` };
     const O = [...new Set([...(talk().own || []).map(o => o.id), ...[...drafts.keys()].filter(isO)])], full = k => drafts.get(k)?.full ?? own1(k)?.full, mineK = k => `<button class="card gk" data-g="${k}"><b>${esc(nameK(k) || '還沒取名')}${drafts.has(k) ? '<span class="tag a">還沒儲存</span>' : k === on ? '<span class="tag">這次用的</span>' : ''}</b><small>${full(k) ? '自己組的・整段訊息' : '自己組的・加在後面的一句'}</small></button>`;
-    return `<h2 class="gh">你想做什麼？</h2>${GOAL.map(card('')).join('')}<h2 class="gh">加在後面的一句</h2>${GOAL2.map(card('加句：')).join('')}${O.length ? `<h2 class="gh">我自己組的</h2>${O.map(mineK).join('')}` : ''}<button class="btn line" data-nw style="width:100%">＋ 自己組一段</button>`;
+    const mod = Object.keys(talk().tpl || {}).length + Object.keys(talk().add || {}).length;
+    return `<h2 class="gh">客人剛離開</h2>${card('')(HELLO)}<h2 class="gh">追蹤：你想做什麼？</h2>${GOAL.map(card('')).join('')}<h2 class="gh">加在後面的一句</h2>${GOAL2.map(card('加句：')).join('')}${O.length ? `<h2 class="gh">我自己組的</h2>${O.map(mineK).join('')}` : ''}<button class="btn line" data-nw style="width:100%">＋ 自己組一段</button><button class="btn soft" data-rsall ${mod ? '' : 'disabled'} style="width:100%;margin-top:10px">全部恢復成最初版本</button><p class="hint" style="margin:8px 0 0">${mod ? '你自己組的會保留。' : '目前都是最初版本。'}</p>`;
   }
   function tkEdit(ks, k) {
     const o = isO(k), full = drafts.get(k)?.full ?? own1(k)?.full, dirt = drafts.has(k);
     return `${ks.length > 1 ? `<div class="scroll" data-tab>${ks.map(x => `<button class="chip${x === k ? ' on' : ''}" data-a="${x}" aria-pressed="${x === k}">${nameK(x)}</button>`).join('')}</div>` : ''}
      <section class="card tk">${o ? `<input data-t value="${esc(nameK(k))}" aria-label="名稱" placeholder="取個名字，例如：可以分期"><div class="seg" data-full style="margin-bottom:10px">${[[1, '整段訊息'], ['', '加在後面的一句']].map(([a, b]) => `<button type="button" data-a="${a}" class="${!!a === !!full ? 'on' : ''}" aria-pressed="${!!a === !!full}">${b}</button>`).join('')}</div>` : ''}<textarea aria-label="公版內容" placeholder="在這裡打字">${esc(textK(k))}</textarea>
-      <p class="gl">點一下，放到游標的位置</p><div class="fg">${FLD.map(([t, c, l]) => `<b>${t}</b><div>${l.map(x => `<button type="button" class="tf ${c}" data-f="${x}">${x}</button>`).join('')}</div>`).join('')}</div></section>
+      <p class="gl">點一下，放到游標的位置</p><div class="fg">${FLD.filter(g => g[0] !== '剛離開' || k === 'hello').map(([t, c, l]) => `<b>${t}</b><div>${l.map(x => `<button type="button" class="tf ${c}" data-f="${x}">${x}</button>`).join('')}</div>`).join('')}</div></section>
      <section class="card"><h2>客人會看到</h2><p class="hint" style="margin:0 0 8px">用範例客人試給你看。沒有資料的那一行，會自動不寫。</p><div class="prv">${preview(textK(k))}</div></section>
      <div class="tkb"><button class="btn line" ${o ? 'data-dl' : 'data-rs2'} ${o ? own1(k) || dirt ? '' : 'disabled' : dirt || chg(k) ? '' : 'disabled'}>${o ? '移除' : '還原'}</button><button class="btn main" data-sv>儲存</button></div>`;
   }
@@ -406,7 +411,8 @@ window.Chase = (() => {
     el.addEventListener('click', e => {
       const h = q => e.target.closest(q); let b; if (h('[data-back]')) return close();
       if (h('[data-nw]')) return edit('自己組一段', ['own' + rid()]);
-      if (b = h('[data-g]')) { const ks = b.dataset.g.split(','), g = [...GOAL, ...GOAL2].find(x => x[1].join() === b.dataset.g); edit(g ? g[0] : nameK(ks[0]) || '自己組一段', ks, ks.includes(on) ? on : ks[0]) }
+      if (h('[data-rsall]')) { const T = talk(), old = plain(T); delete T.tpl; delete T.add; for (const k of [...drafts.keys()]) if (!isO(k)) drafts.delete(k); saveTalk(); fresh(); draw(); return toast('已全部恢復成最初版本', () => { S.talk = old; saveTalk(); fresh(); draw() }) }
+      if (b = h('[data-g]')) { const ks = b.dataset.g.split(','), g = [HELLO, ...GOAL, ...GOAL2].find(x => x[1].join() === b.dataset.g); edit(g ? g[0] : nameK(ks[0]) || '自己組一段', ks, ks.includes(on) ? on : ks[0]) }
     });
   }
   function edit(title, ks, k = ks[0]) {
@@ -445,7 +451,8 @@ window.Chase = (() => {
     });
     draw();
   }
-  const fresh = () => { for (const [id, s] of mem) { const v = S.visits[id]; if (v) s.txt = say(v, s.k, s.add) } };
+  const editHello = () => edit('客人剛離開', HELLO[1]);
+  const fresh = () => { window.Send?.forget(); for (const [id, s] of mem) { const v = S.visits[id]; if (v) s.txt = say(v, s.k, s.add) } };
   function record(v) {
     const s = state(v), last = logs(v).at(-1)?.d || '', td = D.today();
     const add = (el, f) => { const note = $('#cn', el).value.trim(), d = $('#cx', el).value || td; if (d > td) return toast('追蹤日不能是以後的日期'); if (last && d < last) return toast(`不能比上一次（${D.md(last)}）早`); f({ d, k: s.k, ...(KIND[s.k] ? {} : { kn: kindT(s.k) }), r: '', note, ...(d === td && nowP() ? { p: nowP() } : {}) }) };
@@ -463,5 +470,5 @@ window.Chase = (() => {
     el.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b) $('#cd', el).value = D.add(D.today(), +b.dataset.n) });
     $('[data-ok]', el).onclick = async () => { const d = $('#cd', el).value; if (!d) return toast('先選一天'); await close(); put(v, c => { c.next = d; delete c.stop }, `改成 ${dayT(d)} 追`) };
   });
-  return { pack, unpack, plan, say, addOpts, auto, leadOf, leads, leadT, talks, tkHome, tkEdit, fill, TPL, ADD, season, heat, heatTag, heatBtn, heatInfo, steps, pickKind, todo, wire, page, list, due, wait, soon, rest, KIND, forget: () => mem.clear() };
+  return { tpl, editHello, pack, unpack, plan, say, addOpts, auto, leadOf, leads, leadT, talks, tkHome, tkEdit, fill, TPL, ADD, season, heat, heatTag, heatBtn, heatInfo, steps, pickKind, todo, wire, page, list, due, wait, soon, rest, KIND, forget: () => mem.clear() };
 })();
