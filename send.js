@@ -127,7 +127,10 @@ window.Send = (() => {
   const mem = new Map(), KIND = [['cat', '產品目錄'], ['quote', '參考報價'], ['both', '兩個都傳']], ADD = [['pic', '1 想看擺放'], ['home', '2 跟家人討論']];
   const state = v => { if (!mem.has(v.id)) mem.set(v.id, { kind: by(v, 'buy').length ? 'quote' : 'cat', add: [], done: new Set(), cut: new Set(), txt: null, out: null, sig: '' }); return mem.get(v.id) };
   const L = (v, s) => v.items.filter(i => !s.cut.has(i.uid));
+  const sold = v => v.buy === 'yes';
+  function star(v) { const y = Chase.fill(v, Chase.tpl('star')), x = sold(v) ? y : y.replace(/^另外，?/, ''); return gap(v) === 0 ? x : x.replace('我今天服務', '我的服務') }   // 還沒買的單獨傳，不寫「另外」；隔天才傳不寫「今天」
   function talk(v, s) {   // 朕彰的原句。隔天才傳就不寫「今日」「今天」
+    if (s.kind === 'thx') return Chase.fill(v, Chase.tpl(s.web ? 'thxWeb' : 'thx').replaceAll('〔今日〕', gap(v) === 0 ? '今日' : ''));
     const on = promo()?.show >= D.today(), td = gap(v) === 0, l = L(v, s), hot = l.filter(i => i.mark === 'buy' || i.mark === 'love'), nm = wareT(s.kind === 'quote' && hot.length ? hot : l);
     const what = nm + { cat: '尺寸規格', quote: '參考報價', both: '尺寸規格、參考報價' }[s.kind] + (on ? '跟本檔活動' : '');
     const F = { 今日: td ? '今日' : '', 今天或您: td ? '今天' : '您', 整理內容: what, 結尾語: s.add.includes('home') ? '方便您跟家人一起看～' : '給您參考～' };
@@ -136,30 +139,39 @@ window.Send = (() => {
     const n = x.indexOf('\n\n'), pic = '\n' + Chase.fill(v, Chase.tpl('helloPic'));   // 加在第一段後面
     return n < 0 ? x + pic : x.slice(0, n) + pic + x.slice(n);
   }
-  const forget = () => mem.forEach(x => { x.txt = null });   // 公版改了，訊息重新帶
+  const forget = () => mem.forEach(x => { x.txt = x.stx = null });   // 公版改了，訊息重新帶
   const did = (v, k) => { if (v?.id && mem.has(v.id)) mem.get(v.id).done.add(k) };
 
-  const pack = v => { const s = mem.get(v?.id); return s && { kind: s.kind, add: s.add, txt: s.txt, pick: !!s.pick, done: [...s.done], cut: [...s.cut] } };   // 頁面重開也接得回來
-  const unpack = (v, o) => { if (!mem.has(v.id)) mem.set(v.id, { ...o, done: new Set(o.done), cut: new Set(o.cut), out: null, sig: '', rest: o.done.includes('pdf') }) };
+  const ver = () => ['hello', 'helloPic', 'thx', 'thxWeb', 'star'].map(k => Chase.tpl(k)).join('|');   // 現在的公版；跟存的時候不同，就不放回舊訊息
+  const pack = v => { const s = mem.get(v?.id); return s && { kind: s.kind, add: s.add, txt: s.txt, stx: s.stx, ver: ver(), web: s.web, was: s.was, ask: s.ask, pick: !!s.pick, done: [...s.done], cut: [...s.cut] } };   // 頁面重開也接得回來
+  const unpack = (v, o) => { if (!mem.has(v.id)) mem.set(v.id, { ...o, ...(o.ver === ver() ? {} : { txt: null, stx: null }), done: new Set(o.done), cut: new Set(o.cut), out: null, sig: '', rest: o.done.includes('pdf') }) };
 
   function openPage(v) {
-    const s = state(v); let dl = null, turn = 0, busy = '', wait; s.txt ??= talk(v, s); mem.forEach((x, k) => { if (k !== v.id) { x.out = null; x.sig = '' } });   // 只留這位客人的目錄圖
+    const s = state(v); let dl = null, turn = 0, busy = '', wait;
+    if (sold(v) !== !!s.was) { s.was = sold(v); s.stx = null; s.done.delete('talk'); s.done.delete('star'); if (s.was) s.kind = 'thx'; else if (s.kind === 'thx') s.kind = by(v, 'buy').length ? 'quote' : 'cat'; s.txt = null }   // 買了就換成購買感謝
+    if (s.kind === 'thx' && !s.done.has('talk')) v.items.forEach(i => i.sched = judge(i, v)); s.txt ??= talk(v, s); s.stx ??= star(v); mem.forEach((x, k) => { if (k !== v.id) { x.out = null; x.sig = '' } });   // 只留這位客人的目錄圖
     const el = open('full', `<header><div class="row wrap"><button class="ib" data-back aria-label="返回">${ic.back}</button><h1>傳給客人</h1></div></header><main class="wrap snd"></main>`, null, () => draw());
-    Place.mark('s', v); const main = $('main', el), cat = () => s.kind !== 'quote', who = () => (v.line || '').trim();
+    Place.mark('s', v); const main = $('main', el), thx = () => s.kind === 'thx', cat = () => s.kind === 'cat' || s.kind === 'both', rep = () => s.kind === 'quote' || s.kind === 'both', ask = () => s.ask || sold(v) && !v.starAt || s.done.has('star'), who = () => (v.line || '').trim();
     dl = window.WebDL || null;
-    const steps = () => ['line', cat() && 'pdf', s.kind !== 'cat' && 'quote', 'talk'].filter(Boolean);
+    const steps = () => ['line', cat() && 'pdf', rep() && 'quote', 'talk', ask() && 'star'].filter(Boolean);
     const marks = () => { const n = steps().find(k => !s.done.has(k)); steps().forEach(k => { const c = $('#s-' + k, el); c?.classList.toggle('ok', s.done.has(k)); c?.classList.toggle('next', k === n); const b = c && $('.top .btn', c); if (b) b.className = `btn ${k === n ? 'main' : 'soft'}` }); $('[data-all]', el).className = `btn ${n ? 'soft' : 'main'}` };
-    const grow = () => { const t = $('#sm', el); if (t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px' } };
+    const grow = () => $$('#sm,#sr', el).forEach(t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px' });
     const top = (t, d, b) => `<div class="top"><div><h2>${t}</h2>${d ? `<p class="hint">${d}</p>` : ''}</div>${b}</div>`;
     function draw() {
-      s.txt ??= talk(v, s); const y = el.scrollTop, l = L(v, s), miss = l.filter(i => Catalog.price(i, l).miss);
-      main.innerHTML = `<div class="seg" data-kind style="margin-bottom:12px">${KIND.map(([a, b]) => `<button data-a="${a}" class="${s.kind === a ? 'on' : ''}" aria-pressed="${s.kind === a}">${b}</button>`).join('')}</div>
+      s.txt ??= talk(v, s); s.stx ??= star(v); const y = el.scrollTop, l = L(v, s), miss = l.filter(i => Catalog.price(i, l).miss);
+      main.innerHTML = `<div class="seg" data-kind style="margin-bottom:12px">${[...(sold(v) ? [['thx', '購買感謝']] : []), ...KIND].map(([a, b]) => `<button data-a="${a}" class="${s.kind === a ? 'on' : ''}" aria-pressed="${s.kind === a}">${b}</button>`).join('')}</div>
       <section class="card" id="s-line">${top('LINE 名稱', '貼到 CAAC 搜尋欄找客人', '<button class="btn" data-line>複製</button>')}<input id="sl" value="${esc(v.line)}" aria-label="LINE 名稱" placeholder="還沒填 LINE 名稱" autocomplete="off" autocapitalize="off" enterkeyhint="done"></section>
       ${cat() ? `<section class="card" id="s-pdf">${top('產品目錄 PDF', '<span data-st></span>', '<button class="btn" data-pdf disabled>下載</button>')}<div class="strip" data-strip hidden></div>${v.items.length > 1 ? `<details${s.pick ? ' open' : ''}><summary>挑品項（放 ${l.length} 件${s.cut.size && l.length < v.items.length ? `，拿掉 ${v.items.length - l.length} 件` : ''}）</summary><div class="chips">${v.items.map(i => { const w = QB.words(i), off = s.cut.has(i.uid); return `<button class="chip${off ? ' off' : ' on'}" data-cut="${i.uid}" aria-pressed="${!off}">${esc([w.t, w.s].filter(Boolean).join(' '))}</button>` }).join('')}</div></details>` : ''}${miss.length ? `<p class="hint warn">${miss.length} 項沒填價格，目錄會寫「價格另外問」。</p>` : ''}</section>` : ''}
-      ${s.kind !== 'cat' ? `<section class="card" id="s-quote">${top('參考報價', by(v, 'buy', 'love').length ? '打開後一張一張複製' : '先把品項標「確定要」或「很喜歡」', `<button class="btn" data-quote ${by(v, 'buy', 'love').length ? '' : 'disabled'}>打開</button>`)}</section>` : ''}
-      <section class="card" id="s-talk">${top('訊息', '', '<button class="btn" data-talk>複製</button>')}<div class="chips">${ADD.map(([a, b]) => `<button class="chip${s.add.includes(a) ? ' on' : ''}" data-add="${a}" aria-pressed="${s.add.includes(a)}">${b}</button>`).join('')}</div><textarea id="sm" aria-label="訊息內容">${esc(s.txt)}</textarea><p class="hint" style="margin:8px 0 0">在這裡改字，只影響這一次。<button class="lk" data-tpl>改公版</button></p></section>
+      ${rep() ? `<section class="card" id="s-quote">${top('參考報價', by(v, 'buy', 'love').length ? '打開後一張一張複製' : '先把品項標「確定要」或「很喜歡」', `<button class="btn" data-quote ${by(v, 'buy', 'love').length ? '' : 'disabled'}>打開</button>`)}</section>` : ''}
+      <section class="card" id="s-talk">${top(thx() ? '購買感謝' : '訊息', '', '<button class="btn" data-talk>複製</button>')}${thx() ? `<div class="seg" data-web style="margin-top:12px">${[['', '門市購買'], ['1', '線上付款']].map(([a, b]) => `<button data-a="${a}" class="${!!a === !!s.web ? 'on' : ''}" aria-pressed="${!!a === !!s.web}">${b}</button>`).join('')}</div>${heed().map(t => `<p class="hint warn" style="margin:10px 0 0">${t}</p>`).join('')}` : `<div class="chips">${ADD.map(([a, b]) => `<button class="chip${s.add.includes(a) ? ' on' : ''}" data-add="${a}" aria-pressed="${s.add.includes(a)}">${b}</button>`).join('')}</div>`}<textarea id="sm" aria-label="訊息內容">${esc(s.txt)}</textarea><p class="hint" style="margin:8px 0 0">在這裡改字，只影響這一次。<button class="lk" data-tpl>改公版</button></p></section>
+      ${ask() ? `<section class="card" id="s-star">${top('五星好評邀請', thx() ? '感謝傳完，再傳這則' : '', '<button class="btn" data-sr>複製</button>')}<textarea id="sr" aria-label="好評邀請內容">${esc(s.stx)}</textarea><p class="hint" style="margin:8px 0 0"><button class="lk" data-tpl="star">改公版</button></p></section>` : v.starAt ? `<p class="hint" style="margin:0 0 12px;text-align:center">${D.md(v.starAt)} 邀過好評了。<button class="lk" data-ask>再傳一次</button></p>` : '<button class="btn line" data-ask style="width:100%;margin-bottom:12px">＋ 好評邀請</button>'}
       <button class="btn soft" data-all style="width:100%">全部傳完，標記已傳</button>`;
       marks(); grow(); show(); el.scrollTop = y; if (cat()) build();
+    }
+    function heed() {   // 購買感謝要先注意的事
+      const l = picks(v), by = batches(v).gs.map(g => g.by), o = [];
+      if (s.web) o.push('確認收到款項再傳。'); if (l.some(i => !i.stock)) o.push('還有品項沒查庫存，交期先照現貨算，查完再傳比較準。');
+      if (by.some(x => x !== 'truck')) o.push(by.every(x => x !== 'truck') ? '這筆是宅配或自取，物流致電那段記得刪掉。' : '有一批是宅配或自取，物流致電那段只適用其他批。'); return o;
     }
     function show() {   // 目錄的狀態：畫到第幾頁、幾頁、縮圖
       const t = $('[data-st]', el), b = $('[data-pdf]', el), p = $('[data-strip]', el); if (!t) return; const o = !busy && s.out;
@@ -179,17 +191,19 @@ window.Send = (() => {
     }
     const say = () => { s.txt = talk(v, s); s.done.delete('talk'); const t = $('#sm', el); if (t) t.value = s.txt };
     el.addEventListener('input', e => {
-      if (e.target.id === 'sm') { s.txt = e.target.value; grow() }
+      if (e.target.id === 'sm') { s.txt = e.target.value; grow() } if (e.target.id === 'sr') { s.stx = e.target.value; grow() }
       if (e.target.id === 'sl') { v.line = e.target.value; s.rest = 0; touch(v); s.done.delete('line'); marks(); clearTimeout(wait); wait = setTimeout(() => cat() && el.isConnected && build(), 900) }
     });
     el.addEventListener('click', async e => {
       const h = q => e.target.closest(q); let b; if (h('[data-back]')) return close();
       if (b = h('[data-kind] button')) { s.kind = b.dataset.a; say(); return draw() }
+      if (b = h('[data-web] button')) { s.web = b.dataset.a; say(); return draw() } if (h('[data-ask]')) { s.ask = 1; s.done.delete('star'); draw(); return $('#s-star', el).scrollIntoView({ block: 'center' }) }
+      if (h('[data-sr]')) { if (await copy(s.stx, '已複製，到 CAAC 貼上')) { s.done.add('star'); if (!v.starAt) { v.starAt = D.today(); touch(v) } marks() } return }
       if (b = h('[data-add]')) { const a = b.dataset.add; s.add = s.add.includes(a) ? s.add.filter(x => x !== a) : [...s.add, a]; say(); return draw() }
       if (b = h('[data-cut]')) { const u = b.dataset.cut; s.rest = 0; s.cut.has(u) ? s.cut.delete(u) : s.cut.add(u); say(); return draw() }
       if (h('[data-line]')) { if (!who()) return $('#sl', el).focus(); if (await copy(who(), '已複製，到 CAAC 搜尋客人')) { s.done.add('line'); marks() } return }
       if (h('[data-talk]')) { if (await copy(s.txt, '已複製，到 CAAC 貼上')) { s.done.add('talk'); marks() } return }
-      if (h('[data-tpl]')) return Chase.editHello(); if (h('[data-quote]')) return quote(v); if (h('[data-re]')) { busy = ''; build.now = ''; s.rest = 0; return build() }
+      if (b = h('[data-tpl]')) return Chase.editHello(b.dataset.tpl || (thx() ? s.web ? 'thxWeb' : 'thx' : '')); if (h('[data-quote]')) return quote(v); if (h('[data-re]')) { busy = ''; build.now = ''; s.rest = 0; return build() }
       if (b = h('[data-n]')) return copyImg({ name: '產品目錄', file: s.out[+b.dataset.n] });
       if (h('[data-pdf]')) {
         const no = () => toast('這裡存不了 PDF，先點小圖一張一張複製'); if (!dl) return no(); const nm = who().replace(/[\\/:*?"<>|.]+/g, ' ').trim();

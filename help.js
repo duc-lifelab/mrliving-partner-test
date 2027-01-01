@@ -39,6 +39,7 @@ window.Help = (() => {
       { t: '複製 LINE 名稱，找到客人', s: '到 CAAC 的搜尋欄貼上，就會找到他。', html: () => sendP(), hot: '#s-line .top' },
       { t: '下載目錄 PDF', s: '到 CAAC 按迴紋針附上。不想放的品項，按「挑品項」拿掉。', html: () => sendP(), hot: '#s-pdf .top' },
       { t: '訊息寫好了，複製就能傳', s: '商品和活動會自動帶。想多講一句，點下面的加句，例如「跟家人討論」。', html: () => sendP(), hot: '#s-talk .top' },
+      { t: '買了的客人，會換成感謝和好評', s: '選了「已購買」，這裡自動變成兩則：購買感謝、五星好評邀請。交期會帶好，照順序傳。', html: () => shoot(() => Send.open({ ...deal(), buy: 'yes' })), hot: '#s-star .top' },
       { t: '傳完按這裡', s: '標記已傳之後，就不會再提醒你，追蹤日期也會跟著排好。', html: () => sendP(), hot: '[data-all]' }
     ] },
     stock: { title: '怎麼查庫存和交期', steps: [
