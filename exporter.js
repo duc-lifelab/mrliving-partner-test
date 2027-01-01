@@ -246,7 +246,8 @@ window.Exporter = (() => {
     const el = open('full', `
       <header><div class="wrap"><div class="row">
         <button class="ib" data-back aria-label="返回">${ic.back}</button>
-        <h1>一鍵輸出追蹤池檔案</h1>
+        <h1>輸出追蹤池檔案</h1>
+        ${window.AutoGuide ? '<button class="sm" data-ag-help>安裝教學</button>' : ''}
       </div></div></header>
       <main class="wrap" id="exp-main" style="padding-bottom:96px"></main>
       <div class="bar"><div class="wrap" id="exp-bar"></div></div>
@@ -323,6 +324,7 @@ window.Exporter = (() => {
     el.addEventListener('click', async e => {
       const h = s => e.target.closest(s);
       if (h('[data-back]')) return close();
+      if (h('[data-ag-help]')) return window.AutoGuide?.open();
       const mb = h('[data-m]');
       if (mb) { allMode = mb.dataset.m === '1'; return draw() }
       if (h('[data-go]')) {

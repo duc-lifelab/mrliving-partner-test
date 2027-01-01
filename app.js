@@ -190,11 +190,16 @@ try {
 
 /* ── 畫面層：手機的返回手勢＝關掉最上面一層 ── */
 const layers = []; let waiting = [];
+function syncLayerVisibility() {
+  const topFull = [...layers].reverse().find(l => l.el.className.startsWith('full'))?.el;
+  for (const l of layers) if (l.el.className.startsWith('full')) l.el.style.visibility = l.el === topFull ? '' : 'hidden';
+  $('#app').style.visibility = topFull ? 'hidden' : '';
+}
 function open(cls, html, wire, redraw) {
   const el = document.createElement('div'); el.className = cls; el.innerHTML = html; if (cls === 'full') window.Help?.bar(el);
   document.body.append(el); layers.push({ el, redraw });
   if (cls === 'full' && layers.length > 1 && !$('.dock', el)) $('header .row', el).insertAdjacentHTML('beforeend', `<button class="ib" data-nav="home" aria-label="回主頁">${ic.home}</button>`); try { history[tabSwap ? 'replaceState' : 'pushState']({ n: layers.length }, '') } catch { }
-  if (cls === 'full') glide(el, 18); document.body.style.overflow = 'hidden'; wire?.(el); return el;
+  if (cls === 'full') { syncLayerVisibility(); if (!tabSwap && !moving) glide(el, 18); } document.body.style.overflow = 'hidden'; wire?.(el); return el;
 }
 addEventListener('popstate', e => {
   const n = e.state?.n || 0;
@@ -205,6 +210,7 @@ addEventListener('popstate', e => {
 });
 function drop(n) {
   let full = false; while (layers.length > n) { const { el } = layers.pop(); full ||= el.className.startsWith('full'); el.remove() }
+  syncLayerVisibility();
   if (!layers.length) document.body.style.overflow = '';
   refresh(); if (full && !moving) glide(layers.length ? layers.at(-1).el : $('#app'), -18); waiting.splice(0).forEach(f => f());
 }
@@ -269,25 +275,35 @@ function gallery() { browse ||= { tmp: 1, items: [] }; browse.start = now(); pic
 function newVisit() { const v = { id: rid(), start: now(), created: now(), items: [], fv: 1 }; homeQ = homeD = ''; fil = 'all'; delete folds[D.today()]; touch(v); visit(v.id) }   // fv：開始用追蹤確認之後的客人
 let moving = false, tabSwap = false;
 /* 換頁的小動畫：只動內容，標題列和下面的按鈕不動。x 大於 0 從右邊進來。手機設定「減少動態效果」時不會動 */
-function glide(el, x) { if (calm || !el) return; el.style.setProperty('--dx', x + 'px'); el.classList.remove('gld'); void el.offsetWidth; el.classList.add('gld'); clearTimeout(el.gt); el.gt = setTimeout(() => el.classList.remove('gld'), 260) }
+function glide(el, x) {
+  if (calm || !el) return;
+  clearTimeout(el.gt);
+  el.classList.remove('gld');
+  el.style.setProperty('--dx', x + 'px');
+  requestAnimationFrame(() => {
+    if (!el.isConnected) return;
+    el.classList.add('gld');
+    el.gt = setTimeout(() => el.classList.remove('gld'), 230);
+  });
+}
 async function nav(to) {
-  if (moving) return; const top = layers[0], at = top?.nav || (layers.length ? '' : 'home'), n = k => TABS.findIndex(t => t[0] === k), dx = n(to) > n(at) ? 26 : -26;
+  if (moving) return; const top = layers[0], at = top?.nav || (layers.length ? '' : 'home'), n = k => TABS.findIndex(t => t[0] === k), dx = n(to) > n(at) ? 22 : -22;
   if (at === to) return layers.length > 1 ? closeTo(1) : toTop(top?.el || document.scrollingElement);   // 已經在這一頁：回到最上面
   const show = () => { to === 'fu' ? Chase.list() : tools(); if (layers.length) glide(layers.at(-1).el, dx) };
   if (to !== 'home' && layers.length === 1 && top.nav) {   // 兩頁直接換，中間不閃過主頁
     layers.pop(); top.el.remove(); tabSwap = true; try { show() } finally { tabSwap = false }
-    if (!layers.length) { document.body.append(top.el); layers.push(top) } return;
+    if (!layers.length) { document.body.append(top.el); layers.push(top); syncLayerVisibility() } return;
   }
   moving = true; try { await closeTo(0) } finally { moving = false }
-  if (to === 'home') { scrollTo(0, 0); return glide($('#app'), dx) } show();
+  if (to === 'home') { scrollTo(0, 0); return glide($('#app'), dx) } tabSwap = true; try { show() } finally { tabSwap = false }
 }
 /* 主頁、追蹤、小工具：左右滑也能換。從螢幕最邊邊開始的是手機的返回手勢，會自己左右捲的（分類、日期）也不搶 */
 {
   let a = null; const tab = () => layers.length ? layers.length === 1 && layers[0].nav || '' : 'home';
-  addEventListener('touchstart', e => { const t = e.touches[0]; a = e.touches.length > 1 || t.clientX < 28 || t.clientX > innerWidth - 28 || e.target.closest?.('.filters,.scroll,.gr,input,textarea,.dock,#trial') || !TABS.some(x => x[0] === tab()) ? null : [t.clientX, t.clientY, Date.now()] }, { passive: true });
+  addEventListener('touchstart', e => { const t = e.touches[0]; a = e.touches.length > 1 || t.clientX < 24 || t.clientX > innerWidth - 24 || e.target.closest?.('.filters,.scroll,.gr,input,textarea,.dock,#trial') || !TABS.some(x => x[0] === tab()) ? null : [t.clientX, t.clientY, Date.now()] }, { passive: true });
   addEventListener('touchcancel', () => a = null, { passive: true });
   addEventListener('touchend', e => {
-    if (!a) return; const t = e.changedTouches[0], x = t.clientX - a[0], y = t.clientY - a[1], ok = Math.abs(x) > 64 && Math.abs(y) < Math.abs(x) * .5 && Date.now() - a[2] < 700; a = null;
+    if (!a) return; const t = e.changedTouches[0], x = t.clientX - a[0], y = t.clientY - a[1], ok = Math.abs(x) > 52 && Math.abs(y) < Math.abs(x) * .65 && Date.now() - a[2] < 650; a = null;
     const to = ok && TABS[TABS.findIndex(k => k[0] === tab()) + (x < 0 ? 1 : -1)]; if (to) nav(to[0]);
   }, { passive: true });
 }
