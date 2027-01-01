@@ -95,7 +95,7 @@ const TOOLS = [
   { name: '放得下的家具', g: '找尺寸', sub: '填空間大小，找沙發、餐邊櫃、餐桌', run: fit },
   { name: '文公尺', g: '找尺寸', sub: '打公分數或選家具，不吉就告訴你怎麼搭', run: ruler }
 ];
-const GROUPS = [['擺擺看', '先給客人看尺寸和動線'], ['找尺寸', '挑家具、量文公尺']], TORD = ['客廳', '主臥', '餐', 'MODO', '放得下', '文公尺'], tord = t => TORD.findIndex(x => t.name.includes(x));   // 沒有工具的分類不會出現
+const GROUPS = [['夥伴專用', '自動化串接與專屬教學'], ['擺擺看', '先給客人看尺寸和動線'], ['找尺寸', '挑家具、量文公尺']], TORD = ['自動化', '客廳', '主臥', '餐', 'MODO', '放得下', '文公尺'], tord = t => TORD.findIndex(x => t.name.includes(x));   // 沒有工具的分類不會出現
 function tools() {
   if (!S.cat) return toast('圖庫還沒載入，請稍等一下');
   const tab = !layers.length, el = open('full', `<header><div class="wrap"><div class="row"><button class="ib" data-back aria-label="返回">${ic.back}</button><h1>小工具</h1></div></div></header><main class="wrap" style="padding-top:16px">${GROUPS.map(([g, s]) => { const l = TOOLS.filter(t => t.g === g).sort((a, b) => tord(a) - tord(b)); return l.length ? `<div class="ghead tgh"><h2>${g}</h2><span>${s}</span></div>${l.map(t => `<button class="vcard" data-tl="${TOOLS.indexOf(t)}"><div class="t"><b>${t.name}</b></div><div class="d">${t.sub}</div></button>`).join('')}` : '' }).join('')}</main>${tab ? dock('tl') : ''}`); if (tab) layers.at(-1).nav = 'tl';
