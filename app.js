@@ -43,6 +43,7 @@ async function sync() {
     while (queue.length) {
       const { photo, ...c } = queue[0];
       if (photo && photo.length < 350000) c.photo = photo;
+      else if (photo) toast('照片太大沒有存到，品項資料有存');
       await inTime(db.doc('customs/' + c.id).set(plain(c)));
       S.customs = [c, ...S.customs.filter(x => x.id !== c.id)]; queue.shift(); store.set('customs', queue);
     }
@@ -190,16 +191,11 @@ try {
 
 /* ── 畫面層：手機的返回手勢＝關掉最上面一層 ── */
 const layers = []; let waiting = [];
-function syncLayerVisibility() {
-  const topFull = [...layers].reverse().find(l => l.el.className.startsWith('full'))?.el;
-  for (const l of layers) if (l.el.className.startsWith('full')) l.el.style.visibility = l.el === topFull ? '' : 'hidden';
-  $('#app').style.visibility = topFull ? 'hidden' : '';
-}
 function open(cls, html, wire, redraw) {
   const el = document.createElement('div'); el.className = cls; el.innerHTML = html; if (cls === 'full') window.Help?.bar(el);
   document.body.append(el); layers.push({ el, redraw });
   if (cls === 'full' && layers.length > 1 && !$('.dock', el)) $('header .row', el).insertAdjacentHTML('beforeend', `<button class="ib" data-nav="home" aria-label="回主頁">${ic.home}</button>`); try { history[tabSwap ? 'replaceState' : 'pushState']({ n: layers.length }, '') } catch { }
-  if (cls === 'full') { syncLayerVisibility(); if (!tabSwap && !moving) glide(el, 18); } document.body.style.overflow = 'hidden'; wire?.(el); return el;
+  if (cls === 'full') glide(el, 18); document.body.style.overflow = 'hidden'; wire?.(el); return el;
 }
 addEventListener('popstate', e => {
   const n = e.state?.n || 0;
@@ -210,7 +206,6 @@ addEventListener('popstate', e => {
 });
 function drop(n) {
   let full = false; while (layers.length > n) { const { el } = layers.pop(); full ||= el.className.startsWith('full'); el.remove() }
-  syncLayerVisibility();
   if (!layers.length) document.body.style.overflow = '';
   refresh(); if (full && !moving) glide(layers.length ? layers.at(-1).el : $('#app'), -18); waiting.splice(0).forEach(f => f());
 }
@@ -275,35 +270,25 @@ function gallery() { browse ||= { tmp: 1, items: [] }; browse.start = now(); pic
 function newVisit() { const v = { id: rid(), start: now(), created: now(), items: [], fv: 1 }; homeQ = homeD = ''; fil = 'all'; delete folds[D.today()]; touch(v); visit(v.id) }   // fv：開始用追蹤確認之後的客人
 let moving = false, tabSwap = false;
 /* 換頁的小動畫：只動內容，標題列和下面的按鈕不動。x 大於 0 從右邊進來。手機設定「減少動態效果」時不會動 */
-function glide(el, x) {
-  if (calm || !el) return;
-  clearTimeout(el.gt);
-  el.classList.remove('gld');
-  el.style.setProperty('--dx', x + 'px');
-  requestAnimationFrame(() => {
-    if (!el.isConnected) return;
-    el.classList.add('gld');
-    el.gt = setTimeout(() => el.classList.remove('gld'), 230);
-  });
-}
+function glide(el, x) { if (calm || !el) return; el.style.setProperty('--dx', x + 'px'); el.classList.remove('gld'); void el.offsetWidth; el.classList.add('gld'); clearTimeout(el.gt); el.gt = setTimeout(() => el.classList.remove('gld'), 260) }
 async function nav(to) {
-  if (moving) return; const top = layers[0], at = top?.nav || (layers.length ? '' : 'home'), n = k => TABS.findIndex(t => t[0] === k), dx = n(to) > n(at) ? 22 : -22;
+  if (moving) return; const top = layers[0], at = top?.nav || (layers.length ? '' : 'home'), n = k => TABS.findIndex(t => t[0] === k), dx = n(to) > n(at) ? 26 : -26;
   if (at === to) return layers.length > 1 ? closeTo(1) : toTop(top?.el || document.scrollingElement);   // 已經在這一頁：回到最上面
   const show = () => { to === 'fu' ? Chase.list() : tools(); if (layers.length) glide(layers.at(-1).el, dx) };
   if (to !== 'home' && layers.length === 1 && top.nav) {   // 兩頁直接換，中間不閃過主頁
     layers.pop(); top.el.remove(); tabSwap = true; try { show() } finally { tabSwap = false }
-    if (!layers.length) { document.body.append(top.el); layers.push(top); syncLayerVisibility() } return;
+    if (!layers.length) { document.body.append(top.el); layers.push(top) } return;
   }
   moving = true; try { await closeTo(0) } finally { moving = false }
-  if (to === 'home') { scrollTo(0, 0); return glide($('#app'), dx) } tabSwap = true; try { show() } finally { tabSwap = false }
+  if (to === 'home') { scrollTo(0, 0); return glide($('#app'), dx) } show();
 }
 /* 主頁、追蹤、小工具：左右滑也能換。從螢幕最邊邊開始的是手機的返回手勢，會自己左右捲的（分類、日期）也不搶 */
 {
   let a = null; const tab = () => layers.length ? layers.length === 1 && layers[0].nav || '' : 'home';
-  addEventListener('touchstart', e => { const t = e.touches[0]; a = e.touches.length > 1 || t.clientX < 24 || t.clientX > innerWidth - 24 || e.target.closest?.('.filters,.scroll,.gr,input,textarea,.dock,#trial') || !TABS.some(x => x[0] === tab()) ? null : [t.clientX, t.clientY, Date.now()] }, { passive: true });
+  addEventListener('touchstart', e => { const t = e.touches[0]; a = e.touches.length > 1 || t.clientX < 28 || t.clientX > innerWidth - 28 || e.target.closest?.('.filters,.scroll,.gr,input,textarea,.dock,#trial') || !TABS.some(x => x[0] === tab()) ? null : [t.clientX, t.clientY, Date.now()] }, { passive: true });
   addEventListener('touchcancel', () => a = null, { passive: true });
   addEventListener('touchend', e => {
-    if (!a) return; const t = e.changedTouches[0], x = t.clientX - a[0], y = t.clientY - a[1], ok = Math.abs(x) > 52 && Math.abs(y) < Math.abs(x) * .65 && Date.now() - a[2] < 650; a = null;
+    if (!a) return; const t = e.changedTouches[0], x = t.clientX - a[0], y = t.clientY - a[1], ok = Math.abs(x) > 64 && Math.abs(y) < Math.abs(x) * .5 && Date.now() - a[2] < 700; a = null;
     const to = ok && TABS[TABS.findIndex(k => k[0] === tab()) + (x < 0 ? 1 : -1)]; if (to) nav(to[0]);
   }, { passive: true });
 }
@@ -1094,9 +1079,8 @@ function logText(v) {   // 跟原本來客登記同一個格式
   return `客戶：${v.desc || ''}\nLine名稱：${v.line || ''}\n居住地：${area(v)}\n預計交期：${v.due || ''}\n客戶需求：\n${v.needs || ''}\n\n客戶留意品項：\n${Object.entries(g).map(([k, l]) => `［${k}］\n${l.join('\n')}`).join('\n')}\n
 開始參觀時間：${t4(v.start)}\nCAAC傳商品資訊：${YNT[v.sent] || ''}\n是否購買：${{ yes: '☑️ 已購買', quote: '報價單', think: '❌ 未下單', no: '❌ 未下單' }[v.buy] || ''}${v.buy !== 'yes' && v.reason ? `（${v.reason}）` : ''}\n有無留下5🌟好評：${{ yes: '☑️ 已留下', asked: '❌（已詢問）', no: '❌' }[v.review] || ''}\n有無電梯：${YNT[v.lift] || ''}\n有無舊品傢俱 / 品項：${YNT[v.old] || ''}${v.old === 'yes' && v.oldItems ? ' ' + oldList(v).join('、') : ''}\n結束參觀時間：${t4(v.end)}${v.memo ? '\n備註：' + v.memo : ''}`.replace(/\n{3,}/g, '\n\n');
 }
-const listText = v => `請幫我把下面的品項做成給客人看的 Notion 商品清單。每項放品名、尺寸圖、尺寸和價格，不要放官網連結、品號和內部備註。\n\n客人：${vname(v)}\n\n${v.items.map((i, n) => `${n + 1}. ${[cur(i)?.name || i.name, i.opt, i.custom && i.color].filter(Boolean).join(' ')}${cur(i)?.dims || i.size ? `\n   尺寸：${cur(i)?.dims || i.size}` : ''}${priceOf(i) ? `\n   價格：${priceOf(i)}` : ''}\n   數量：${i.qty || 1}`).join('\n')}`;
 function output(v) {
-  const O = { log: ['來客登記', '客戶、需求、看過的品項、參觀時間', logText], stock: ['查庫存', '全部品項與希望交期', x => stockText(x, x.items)], order: ['開單資料', '收貨資料、分批交期、品項', orderText], list: ['請 Claude 做 Notion 清單', '要給客人清單時，貼給 Claude', listText] };
+  const O = { log: ['來客登記', '客戶、需求、看過的品項、參觀時間', logText], stock: ['查庫存', '全部品項與希望交期', x => stockText(x, x.items)], order: ['開單資料', '收貨資料、分批交期、品項', orderText] };
   sheet('複製文字', Object.entries(O).map(([k, [a, b]]) => `<button class="opt" data-o="${k}" ${k === 'log' || v.items.length ? '' : 'disabled'}><b>${a}</b><span>${b}</span></button>`).join(''), '', el => el.addEventListener('click', e => { const b = e.target.closest('[data-o]'); if (b) copy(O[b.dataset.o][2](v), '已複製' + O[b.dataset.o][0]) }));
 }
 async function copy(text, msg = '已複製') {
