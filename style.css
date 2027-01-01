@@ -18,9 +18,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);letter-spacing:.015em;color:var(--ink);font:400 16px/1.55 "jf-openhuninn","PingFang TC","Noto Sans TC",system-ui,sans-serif;overscroll-behavior-y:none}
-h1,h2,h3,.btn.main,.nums b,.tot b,.login-card h1{font-family:"jf-openhuninn","PingFang TC","Noto Sans TC",sans-serif;font-weight:600;letter-spacing:.02em}
-.hint,small,.meta,.login-sub,.login-foot{font-family:"jf-openhuninn","PingFang TC","Noto Sans TC",sans-serif;font-weight:400}
+body{margin:0;background:var(--bg);letter-spacing:.01em;color:var(--ink);font:16px/1.5 "PingFang TC","Noto Sans TC",system-ui,sans-serif;overscroll-behavior-y:none}
 button,input,textarea,select{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--accent-warm);outline-offset:1px}
@@ -386,9 +384,9 @@ header .row .ib[data-nav]{color:var(--primary)}
 .chs .chip{white-space:nowrap;flex:none}.chs .hint.warn{color:var(--amber)}
 .lg{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}.lg:first-of-type{border-top:0}.lg>b{width:26px;height:26px;border-radius:50%;background:var(--tint);display:grid;place-items:center;font-size:14px;flex:none}.lg .tag{margin-left:8px}.lg small{display:block;font-size:14px;color:var(--sub);margin-top:2px}
 .pk{display:grid;gap:10px}
-.lk{color:var(--accent-warm);text-decoration:underline;text-underline-offset:3px;padding:8px;margin:-8px 0;font-size:inherit;font-weight:600}
+button.lk{color:var(--accent-warm);text-decoration:underline;text-underline-offset:3px;padding:8px;margin:-8px 0;font-size:inherit;font-weight:600}
 .lg.ld>div>b{font-weight:600}.tk h2{display:flex;align-items:center;gap:8px}.tk textarea{min-height:0}.tk input{margin-bottom:10px;font-weight:600}.tk .ops{margin-top:10px}
-.lk.ed{margin:4px 0 0 -8px}
+button.lk.ed{margin:4px 0 0 -8px}
 .fls{margin-top:14px}.flr{padding:10px 0;border-top:1px solid var(--line)}.flr p{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:15px}.flr p b{font-weight:500;min-width:0}.flr p span{flex:none;color:var(--sub);font-size:14px;font-variant-numeric:tabular-nums}.flr .wy button{min-height:44px;border-radius:22px}.flr .wy input{flex:1;min-width:104px;max-width:150px;min-height:44px;padding:0 14px;border-radius:22px}.flr .wy input.on{border-color:var(--ink);background:var(--ink);color:var(--card);font-weight:600}.mvn{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;line-height:1.6;color:var(--sub)}
 
 /* 小工具分類 */
@@ -501,3 +499,15 @@ ol.ag-li li::before{content:counter(n);position:absolute;left:0;top:2px;width:23
 .ag-bt{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.ag-bt .btn{flex:1;min-width:130px;display:grid;place-items:center;text-decoration:none}
 .ag-bt a.btn,.ag-bt a.btn:visited{color:var(--ink)}
 .ag-qa{border-top:1px solid var(--line);padding:12px 0}.ag-qa p{margin:3px 0 0;font-size:15px;line-height:1.65}
+
+/* ── 電腦版（有滑鼠的）：左右拖、看大圖的箭頭、文公尺和找尺寸左邊填右邊看 ── */
+.arw{display:none}
+@media(hover:hover) and (pointer:fine){
+  .filters,.scroll,.gr,.gpg,.qtw,.snd .strip,.viewer .strip,.pal{cursor:grab}.drg,.drg *{cursor:grabbing!important;-webkit-user-select:none;user-select:none}
+  .arw{position:absolute;left:16px;top:50%;z-index:2;width:48px;height:48px;margin-top:-24px;border-radius:50%;display:grid;place-items:center;background:rgba(51,41,35,.72);color:#fff}.arw.r{left:auto;right:16px}.arw.r svg{transform:scaleX(-1)}.arw svg{width:26px;height:26px}.arw:hover{background:var(--ink)}.arw[hidden]{display:none}
+}
+@media(min-width:1000px) and (hover:hover){
+  .full:has(>main.tw) header .wrap{max-width:1120px}main.tw{max-width:1152px;display:grid;grid-template-columns:400px minmax(0,1fr);gap:24px;align-items:start}
+  main.tw>.card{position:sticky;top:calc(80px + var(--safe-t));max-height:calc(100dvh - 100px);overflow-y:auto;overflow-x:hidden}main.tw>.card .scroll{margin-left:0;margin-right:0;padding:0}
+  .tw>#out{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-top:8px}.tw>#out>*{grid-column:1/-1;margin:0!important}.tw>#out>.fit{grid-column:auto}.tw>#out>.fit:hover{box-shadow:inset 0 0 0 1.5px var(--line)}
+}

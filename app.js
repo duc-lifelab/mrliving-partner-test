@@ -172,6 +172,7 @@ new MutationObserver(() => $$('img[data-t]:not([data-w])').forEach(m => { m.data
 let seenCut = 0, hadCut = -1;
 /* iPhone 的 Claude App 有時忘了扣掉狀態列，頁面剛好多出那一段，而且從頁面裡量不到，只能用螢幕高度回推 */
 function appCut() {
+  return 0;   // 這段是補 Claude App 的標題列；測試版是獨立網頁，不能補，不然加到主畫面後底部會多一塊空白
   if (!/iPhone/.test(navigator.userAgent) || innerWidth > innerHeight) return 0;
   const H = Math.max(screen.height, screen.width), bar = { 667: 20, 736: 20, 780: 50, 812: 47, 844: 47, 852: 59, 874: 62, 896: 48, 912: 62, 926: 47, 932: 59, 956: 62 }[H] || 54;
   const over = innerHeight - (H - 47 - bar);   // 47＝App 上面那條標題列
@@ -293,6 +294,37 @@ async function nav(to) {
   }, { passive: true });
 }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-nav]'); if (b) nav(b.dataset.nav) });
+
+/* ── 電腦：滑鼠按住就能左右拖，跟手機滑一樣（分類、比價、看大圖、主頁／追蹤／小工具換頁）。手機不會走到這裡 ── */
+{
+  let d = null, eat = false, wx = 0, wt = 0, rest = 0; const tab = () => layers.length ? layers.length === 1 && layers[0].nav || '' : 'home', next = x => TABS.some(t => t[0] === tab()) && TABS[TABS.findIndex(t => t[0] === tab()) + (x < 0 ? 1 : -1)];
+  const strip = t => { for (let e = t; e && e !== document.body && !e.matches('.full'); e = e.parentElement) if (e.scrollWidth > e.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(e).overflowX)) return e; return null };
+  addEventListener('pointerdown', e => {
+    eat = false; d = null; if (e.pointerType !== 'mouse' || e.button || e.defaultPrevented || e.target.closest?.('input,textarea,select,canvas,.zoom,#trial')) return;
+    const b = strip(e.target); if (b || next(1) || next(-1)) d = { b, x: e.clientX, y: e.clientY, s: b?.scrollLeft, t: Date.now(), px: e.clientX, v: 0, on: false };
+  });
+  addEventListener('pointermove', e => {
+    if (!d) return; if (!(e.buttons & 1)) return up(e); const x = e.clientX - d.x, y = e.clientY - d.y;
+    if (!d.on) { if (Math.abs(x) < 6 || Math.abs(x) < Math.abs(y)) return; if (!d.b && String(getSelection())) return d = null; d.on = true; if (d.b) { clearTimeout(d.b.snapT); d.b.style.scrollSnapType = 'none'; d.b.classList.add('drg') } }
+    d.v = d.v * .6 + (e.clientX - d.px) * .4; d.px = e.clientX; if (d.b) { getSelection().removeAllRanges(); d.b.scrollLeft = d.s - x }
+  });
+  function up(e) {
+    const g = d; d = null; if (!g?.on) return; eat = true; setTimeout(() => eat = false, 60); const x = e.clientX - g.x, b = g.b;
+    if (!b) { const to = Math.abs(x) > 80 && Math.abs(e.clientY - g.y) < Math.abs(x) * .5 && Date.now() - g.t < 900 && next(x); if (to) nav(to[0]); return }
+    b.classList.remove('drg'); b.style.scrollSnapType = ''; if (getComputedStyle(b).scrollSnapType === 'none') { if (Math.abs(g.v) > 3) b.scrollBy({ left: -g.v * 14, behavior: calm ? 'auto' : 'smooth' }); return }
+    const at = [...b.children].map(c => c.offsetLeft - b.children[0].offsetLeft), close1 = p => at.reduce((m, a, i) => Math.abs(a - p) < Math.abs(at[m] - p) ? i : m, 0), from = close1(g.s), near = close1(b.scrollLeft);
+    const to = near === from && Math.abs(x) > 50 ? Math.max(0, Math.min(at.length - 1, from + (x < 0 ? 1 : -1))) : near;   // 拖一點點就換下一張，跟手機一樣
+    b.style.scrollSnapType = 'none'; b.scrollTo({ left: at[to], behavior: calm ? 'auto' : 'smooth' }); b.snapT = setTimeout(() => b.style.scrollSnapType = '', 500);
+  }
+  addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  addEventListener('click', e => { if (eat) { eat = false; e.preventDefault(); e.stopPropagation() } }, true);   // 拖完放開，不要當成點選
+  addEventListener('dragstart', e => { if (d) e.preventDefault() });
+  /* 觸控板兩指左右滑：換主頁、追蹤、小工具 */
+  addEventListener('wheel', e => {
+    if (e.ctrlKey || Math.abs(e.deltaX) < Math.abs(e.deltaY) * 1.5 || !next(1) && !next(-1) || strip(e.target) || e.target.closest?.('canvas')) return; e.preventDefault();
+    const n = Date.now(); if (n - wt > 160) wx = rest = 0; wt = n; if (rest) return; wx -= e.deltaX; if (Math.abs(wx) < 90) return; rest = 1; const to = next(wx); if (to) nav(to[0]);
+  }, { passive: false });
+}
 
 /* ── 首頁 ── */
 const gap = v => Math.round((new Date(D.today() + 'T12:00') - new Date(v.start.slice(0, 10) + 'T12:00')) / 864e5);   // 幾天前來的
@@ -797,7 +829,7 @@ function zoomer(el, strip, cur) {
 function viewer(list, n, v) {
   n = Math.max(0, n); if (!list.length) return;
   const from = Math.max(0, n - 40), L = list.slice(from, n + 41); n -= from;
-  const el = open('viewer', `<div class="top"><div></div><button class="ib" data-back aria-label="關閉">${ic.x}</button></div><div class="strip">${L.map(i => `<figure class="${i.file ? 'tall ' : ''}${inner(i) ? 'in-only' : ''}"><img alt="${esc(i.name)}" decoding="async"></figure>`).join('')}</div><div class="bot"></div>`);
+  const el = open('viewer', `<div class="top"><div></div><button class="ib" data-back aria-label="關閉">${ic.x}</button></div><div class="strip">${L.map(i => `<figure class="${i.file ? 'tall ' : ''}${inner(i) ? 'in-only' : ''}"><img alt="${esc(i.name)}" decoding="async"></figure>`).join('')}</div><button class="arw" data-go="-1" aria-label="上一張">${ic.back}</button><button class="arw r" data-go="1" aria-label="下一張">${ic.back}</button><div class="bot"></div>`);
   const strip = $('.strip', el), figs = $$('figure', el), zm = zoomer(el, strip, () => figs[n]); el.zoomAt = zm.jump;
   const load = k => {   // 先放小圖，大圖好了再換
     const m = figs[k]?.firstChild; if (!m || m.dataset.ok) return; m.dataset.ok = 1; const id = L[k].id;
@@ -808,7 +840,7 @@ function viewer(list, n, v) {
   };
   const show = () => {
     const i = L[n]; $('.top div', el).innerHTML = esc(i.name + (L.length > 1 ? `　${n + 1}／${L.length}` : '')) + (inner(i) ? ' <span class="inner">內部用，不傳客人</span>' : '');
-    [n, n + 1, n - 1].forEach(load); clearTimeout(show.t); show.t = setTimeout(() => [n + 2, n - 2].forEach(load), 400);
+    $$('.arw', el).forEach(b => b.hidden = !L[n + +b.dataset.go]); [n, n + 1, n - 1].forEach(load); clearTimeout(show.t); show.t = setTimeout(() => [n + 2, n - 2].forEach(load), 400);
     const pick = v && (i.kind === '尺寸' || i.custom), pr = v && i.pimg?.length, cd = v && i.kind === '尺寸' && cards(i).length, can = !inner(i) && (i.file || S.item[i.id] || cpic(i.id));
     $('.bot', el).hidden = !pick && !pr && !cd && !can;
     $('.bot', el).innerHTML = (can ? `<button class="btn ${pick ? 'soft' : 'main'} grow" data-ci>${ic.cp}複製圖片</button>` : '') + (pick && !i.custom ? '<button class="btn line" data-cp>複製品名</button>' : '') + ((pick || pr || cd) && can ? '<i class="br"></i>' : '') + (pr ? '<button class="btn line" data-pr>價格圖</button>' : '') + (cd ? '<button class="btn line" data-cd>規格話術</button>' : '') + (pick ? `<button class="btn ${has(v, i.id) ? 'soft' : 'main'} grow" data-pk>${has(v, i.id) ? ic.ok + '已勾選' : '勾選這項'}</button>` : '');
@@ -830,6 +862,7 @@ function viewer(list, n, v) {
   el.addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(n + 1); else if (e.key === 'ArrowLeft') go(n - 1); else if (e.key === 'Escape') close(); else return; e.preventDefault() });
   el.addEventListener('click', e => {
     if (e.target.closest('[data-back]')) return close();
+    const ar = e.target.closest('.arw'); if (ar) return go(n + +ar.dataset.go);
     if (e.target.closest('[data-ci]')) return copyImg(L[n]);
     if (e.target.closest('[data-cp]')) return copy(fullName(L[n]), '已複製品名');
     if (e.target.closest('[data-pr]')) return viewer(L[n].pimg.map(x => S.item[x]).filter(Boolean), 0);
