@@ -1083,8 +1083,8 @@ function output(v) {
   const O = { log: ['來客登記', '客戶、需求、看過的品項、參觀時間', logText], stock: ['查庫存', '全部品項與希望交期', x => stockText(x, x.items)], order: ['開單資料', '收貨資料、分批交期、品項', orderText] };
   sheet('複製文字', Object.entries(O).map(([k, [a, b]]) => `<button class="opt" data-o="${k}" ${k === 'log' || v.items.length ? '' : 'disabled'}><b>${a}</b><span>${b}</span></button>`).join(''), '', el => el.addEventListener('click', e => { const b = e.target.closest('[data-o]'); if (b) copy(O[b.dataset.o][2](v), '已複製' + O[b.dataset.o][0]) }));
 }
-async function copy(text, msg = '已複製') {
-  let ok = false; if (Trial.box && /\n/.test(text)) text = '【測試用，不是真的客人】\n' + text;
+async function copy(text, msg = '已複製', raw = false) {
+  let ok = false; if (Trial.box && !raw && /\n/.test(text)) text = '【測試用，不是真的客人】\n' + text;
   try { await navigator.clipboard.writeText(text); ok = true } catch {   // 區網網址沒有剪貼簿權限，改用選取複製
     const t = document.createElement('textarea'); t.value = text; t.readOnly = true; t.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px'; document.body.append(t);
     t.focus({ preventScroll: true }); t.select(); t.setSelectionRange(0, text.length); try { ok = document.execCommand('copy') } catch { } t.remove();

@@ -5,308 +5,421 @@
    - 自動帶入夥伴個人姓名產生專屬 Apps Script 程式碼，一鍵複製貼上即可完成安裝
    ============================================================================ */
 window.AutoGuide = (() => {
-  const GS_TEMPLATE = `/**
- * ============================================================================
- * 居家先生（Mr. Living）新莊旗艦店｜客戶追蹤池自動同步（門市夥伴手動交接箱版）
- * ============================================================================
- */
-
-const CONFIG = {
-  // ★ 唯一必填：改成你在公司追蹤池 B 欄「接待夥伴」的完整名字（例如 '小美'）
-  PARTNER_NAME: '__PARTNER_NAME__',
-
-  // 公司「新莊店_客戶追蹤表」試算表 ID（預設已填入正式表 ID）
-  SHEET_ID: '16LIQ4xnnxKfwrE2oaVYINe7O-YSC5wZ1jIHWGhrsKUs',
+  /* 跟朕彰實際在跑的那份 Apps Script 一字不差，只有名字換成夥伴的。不要在這裡加檔頭或改寫 */
+  const GS_TEMPLATE = `const CONFIG = {
+  SPREADSHEET_ID: '16LIQ4xnnxKfwrE2oaVYINe7O-YSC5wZ1jIHWGhrsKUs',
   SHEET_NAME: '追蹤池',
-
-  // 雲端資料夾名稱（會在你的「我的雲端硬碟」根目錄自動建立）
   ROOT_FOLDER_NAME: '追蹤池自動同步',
   PENDING_FOLDER_NAME: '待同步',
   DONE_FOLDER_NAME: '已同步',
+  PARTNER_NAME: '__PARTNER_NAME__',
+  SEND_SUMMARY_EMAIL: true,
+  WRITE_NEXT_CONTACT_Z: true, // 約定再聯繫日（只填空白且無公式的 Z 欄）
 
-  // 摘要通知信箱（留空代表自動寄給目前登入的你的公司 Gmail）
-  NOTIFY_EMAIL: '',
-
-  // 是否寫入 Z 欄「約定再聯繫日」（僅在空白且無公式時寫入真日期）
-  WRITE_NEXT_CONTACT_Z: true,
-
+  TIMEZONE: 'Asia/Taipei',
+  STATUS_RANK: { '未下單': 1, '報價單': 2, '已購買': 3 },
+  VALID_STATUS: ['已購買', '報價單', '未下單'],
+  VALID_REASONS: [
+    '回去考慮款式', '需求不急', '尺寸待測量',
+    '自主無法決定（等家人或設計師）', '要再多看其他家',
+    '商品款式不符合', '覺得太貴', '商品交期太久',
+    '要客製尺寸', '單純逛沒有需求'
+  ],
+  VALID_PROGRESS: [
+    '新家未交屋', '新家剛交屋', '新家裝潢中',
+    '新家可入住', '汰舊換新', '添購'
+  ],
+  VALID_TIMELINE: [
+    '優惠檔期內', '1個月內', '1～2個月',
+    '2～3個月', '3～6個月', '6個月以上'
+  ],
   VALID_TRACK_RESULTS: [
-    '成功下單',
-    '已約回店／丈量',
-    '仍觀望中',
-    '未回訊息',
-    '已選購他家',
-    '不需要了',
-    '約定再聯繫'
-  ]
+    '成功下單', '已約回店／丈量', '仍觀望中',
+    '未回訊息', '已選購他家', '不需要了', '約定再聯繫'
+  ],
+  TRACK_PAIR_COLS: [[11, 12], [13, 14], [15, 16], [17, 18]], // K/L, M/N, O/P, Q/R
+  NEXT_CONTACT_COL: 26, // Z 欄
 };
 
-const STATUS_RANK = { '未下單': 1, '報價單': 2, '已購買': 3 };
-
-function setupFolders() {
-  if (!CONFIG.PARTNER_NAME || CONFIG.PARTNER_NAME === '請改為你的名字') {
-    throw new Error('請先將 PARTNER_NAME 改成你在公司追蹤表 B 欄的名字，再按儲存並執行！');
-  }
-  const root = getOrCreateFolder_(DriveApp.getRootFolder(), CONFIG.ROOT_FOLDER_NAME);
-  const pending = getOrCreateFolder_(root, CONFIG.PENDING_FOLDER_NAME);
-  const done = getOrCreateFolder_(root, CONFIG.DONE_FOLDER_NAME);
-  Logger.log('✅ 資料夾建立完成！');
-  Logger.log('待同步資料夾：' + pending.getUrl());
-  Logger.log('已同步資料夾：' + done.getUrl());
+function getOrCreateFolder_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
 }
 
-function installHourlyTrigger() {
-  const triggers = ScriptApp.getProjectTriggers();
-  for (let i = 0; i < triggers.length; i++) {
-    if (triggers[i].getHandlerFunction() === 'syncPendingJson') {
-      ScriptApp.deleteTrigger(triggers[i]);
+function setupFolders() {
+  const root = getOrCreateFolder_(DriveApp.getRootFolder(), CONFIG.ROOT_FOLDER_NAME);
+  getOrCreateFolder_(root, CONFIG.PENDING_FOLDER_NAME);
+  getOrCreateFolder_(root, CONFIG.DONE_FOLDER_NAME);
+  Logger.log('建立完成！資料夾位置：我的雲端硬碟/' + CONFIG.ROOT_FOLDER_NAME);
+}
+
+function parseDateOnly_(val) {
+  if (val instanceof Date) {
+    if (isNaN(val.getTime())) return null;
+    const key = Utilities.formatDate(val, CONFIG.TIMEZONE, 'yyyy/MM/dd');
+    const parts = key.split('/').map(Number);
+    return { key: key, dateObj: new Date(parts[0], parts[1] - 1, parts[2]) };
+  }
+  const s = String(val || '').trim();
+  const m = s.match(/^(\\d{4})[/-](\\d{1,2})[/-](\\d{1,2})$/);
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  return { key: Utilities.formatDate(dt, CONFIG.TIMEZONE, 'yyyy/MM/dd'), dateObj: dt };
+}
+
+function normalizeDate_(val) {
+  const p = parseDateOnly_(val);
+  return p ? p.key : '';
+}
+
+function isCellEmpty_(val, formula) {
+  if (formula && String(formula).trim() !== '') return false;
+  if (val === '' || val === null || val === undefined) return true;
+  if (val instanceof Date) return isNaN(val.getTime());
+  return String(val).trim() === '';
+}
+
+function syncTracksForRow_(sheet, rowNum, lineName, dateStr, r, trackLogs, warnings) {
+  const rawTracks = Array.isArray(r.tracks) ? r.tracks : [];
+  if (rawTracks.length === 0) return;
+
+  const byDate = new Map();
+  for (const t of rawTracks) {
+    if (!t || typeof t !== 'object') continue;
+    const result = String(t.result || '').trim();
+    if (!CONFIG.VALID_TRACK_RESULTS.includes(result)) continue;
+    const parsed = parseDateOnly_(t.date);
+    if (!parsed) continue;
+    byDate.set(parsed.key, { key: parsed.key, dateObj: parsed.dateObj, result: result });
+  }
+  if (byDate.size === 0) return;
+
+  const sortedTracks = Array.from(byDate.values()).sort((a, b) => a.key.localeCompare(b.key));
+  const krRange = sheet.getRange(rowNum, 11, 1, 8);
+  const krVals = krRange.getValues()[0];
+  const krForms = krRange.getFormulas()[0];
+
+  const existingDates = new Map();
+  let lastTrackKey = '';
+  const emptyPairIndices = [];
+
+  for (let p = 0; p < CONFIG.TRACK_PAIR_COLS.length; p++) {
+    const dVal = krVals[p * 2], rVal = krVals[p * 2 + 1];
+    const dForm = krForms[p * 2], rForm = krForms[p * 2 + 1];
+    if (isCellEmpty_(dVal, dForm) && isCellEmpty_(rVal, rForm)) {
+      emptyPairIndices.push(p);
+      continue;
+    }
+    const dParsed = parseDateOnly_(dVal);
+    if (dParsed) {
+      existingDates.set(dParsed.key, String(rVal || '').trim());
+      if (!lastTrackKey || dParsed.key > lastTrackKey) lastTrackKey = dParsed.key;
     }
   }
-  ScriptApp.newTrigger('syncPendingJson').timeBased().everyHours(1).create();
-  Logger.log('✅ 已設定每小時自動執行一次 syncPendingJson！');
+
+  const written = [];
+  for (const t of sortedTracks) {
+    if (existingDates.has(t.key)) {
+      const sheetResult = existingDates.get(t.key);
+      if (sheetResult !== t.result) {
+        warnings.push(
+          '第 ' + rowNum + ' 列｜' + dateStr + '｜' + lineName +
+          '：' + t.key + ' 已有結果「' + (sheetResult || '空') +
+          '」，與 App「' + t.result + '」不同，未覆蓋'
+        );
+      }
+      continue;
+    }
+    if (lastTrackKey && t.key < lastTrackKey) {
+      warnings.push(
+        '第 ' + rowNum + ' 列｜' + dateStr + '｜' + lineName +
+        '：' + t.key + ' 早於表上最後追蹤日 ' + lastTrackKey + '，未寫入'
+      );
+      continue;
+    }
+    if (emptyPairIndices.length === 0) break;
+
+    const pairIdx = emptyPairIndices.shift();
+    const pairRange = sheet.getRange(rowNum, CONFIG.TRACK_PAIR_COLS[pairIdx][0], 1, 2);
+    const curVals = pairRange.getValues()[0];
+    const curForms = pairRange.getFormulas()[0];
+    if (!isCellEmpty_(curVals[0], curForms[0]) || !isCellEmpty_(curVals[1], curForms[1])) {
+      warnings.push('第 ' + rowNum + ' 列第 ' + (pairIdx + 1) + ' 對追蹤格非空白，已跳過');
+      continue;
+    }
+
+    pairRange.setValues([[t.dateObj, t.result]]);
+    existingDates.set(t.key, t.result);
+    if (!lastTrackKey || t.key > lastTrackKey) lastTrackKey = t.key;
+    written.push('第' + (pairIdx + 1) + '次 ' + t.key + ' ' + t.result);
+  }
+
+  if (CONFIG.WRITE_NEXT_CONTACT_Z && r.nextContact && lastTrackKey) {
+    const nc = parseDateOnly_(r.nextContact);
+    if (nc && nc.key > lastTrackKey) {
+      const zCell = sheet.getRange(rowNum, CONFIG.NEXT_CONTACT_COL);
+      if (isCellEmpty_(zCell.getValue(), zCell.getFormula())) {
+        zCell.setValue(nc.dateObj);
+        written.push('約定再聯繫日 ' + nc.key);
+      }
+    }
+  }
+
+  if (written.length > 0) {
+    trackLogs.push('第 ' + rowNum + ' 列｜' + dateStr + '｜' + lineName + '（' + written.join('、') + '）');
+  }
 }
 
 function syncPendingJson() {
-  if (!CONFIG.PARTNER_NAME || CONFIG.PARTNER_NAME === '請改為你的名字') {
-    throw new Error('請先設定 CONFIG.PARTNER_NAME（你在追蹤表 B 欄的名字）。');
+  const rootIt = DriveApp.getRootFolder().getFoldersByName(CONFIG.ROOT_FOLDER_NAME);
+  if (!rootIt.hasNext()) {
+    throw new Error('找不到「' + CONFIG.ROOT_FOLDER_NAME + '」資料夾，請先執行 setupFolders()');
   }
-  const root = findFolder_(DriveApp.getRootFolder(), CONFIG.ROOT_FOLDER_NAME);
-  if (!root) { Logger.log('找不到資料夾，請先執行 setupFolders()。'); return; }
-  const pending = findFolder_(root, CONFIG.PENDING_FOLDER_NAME);
-  const done = getOrCreateFolder_(root, CONFIG.DONE_FOLDER_NAME);
-  if (!pending) { Logger.log('找不到待同步資料夾，請先執行 setupFolders()。'); return; }
+  const root = rootIt.next();
+  const pendingFolder = getOrCreateFolder_(root, CONFIG.PENDING_FOLDER_NAME);
+  const doneFolder = getOrCreateFolder_(root, CONFIG.DONE_FOLDER_NAME);
 
-  const files = pending.getFiles();
+  const files = pendingFolder.getFiles();
   const jsonFiles = [];
   while (files.hasNext()) {
     const f = files.next();
-    if (/\\.json$/i.test(f.getName())) jsonFiles.push(f);
+    if (f.getName().toLowerCase().endsWith('.json')) jsonFiles.push(f);
   }
-  if (!jsonFiles.length) return;
-  jsonFiles.sort(function (a, b) { return a.getName().localeCompare(b.getName()); });
+  if (jsonFiles.length === 0) return;
+  jsonFiles.sort((a, b) => a.getName().localeCompare(b.getName()));
 
-  const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
-  const sheet = ss.getSheetByName(CONFIG.SHEET_NAME);
-  if (!sheet) throw new Error('找不到工作表分頁：' + CONFIG.SHEET_NAME);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+    const sheet = ss.getSheetByName(CONFIG.SHEET_NAME);
+    if (!sheet) throw new Error('找不到分頁：' + CONFIG.SHEET_NAME);
 
-  const summary = { added: [], updated: [], tracksAdded: [], skipped: [], alerts: [], files: [] };
+    const maxRows = sheet.getMaxRows();
+    const existingAI = maxRows >= 2 ? sheet.getRange(2, 1, maxRows - 1, 9).getValues() : [];
 
-  for (let fi = 0; fi < jsonFiles.length; fi++) {
-    const file = jsonFiles[fi];
-    const fname = file.getName();
-    let records;
-    try {
-      const parsed = JSON.parse(file.getBlob().getDataAsString('UTF-8'));
-      records = Array.isArray(parsed) ? parsed : [parsed];
-    } catch (err) {
-      summary.alerts.push('檔案無法解析（非合法 JSON）：' + fname + ' → ' + err.message);
-      continue;
-    }
-    processBatch_(sheet, records, summary);
-    done.addFile(file);
-    pending.removeFile(file);
-    summary.files.push(fname);
-  }
-  sendSummaryEmail_(summary);
-}
+    const partnerGroups = new Map();
+    const otherPartnerKeys = new Map();
+    let lastDataRow = 1;
 
-function processBatch_(sheet, records, summary) {
-  const maxRows = Math.max(sheet.getLastRow(), 2);
-  const aToI = sheet.getRange(2, 1, maxRows - 1, 9).getValues();
-  const kToR = sheet.getRange(2, 11, maxRows - 1, 8).getValues();
-  const kToRFormulas = sheet.getRange(2, 11, maxRows - 1, 8).getFormulas();
-  const zVals = sheet.getRange(2, 26, maxRows - 1, 1).getValues();
-  const zFormulas = sheet.getRange(2, 26, maxRows - 1, 1).getFormulas();
+    for (let i = 0; i < existingAI.length; i++) {
+      const row = existingAI[i];
+      if (row.slice(0, 8).some(c => String(c || '').trim() !== '')) lastDataRow = i + 2;
 
-  let lastDataIdx = -1;
-  for (let r = aToI.length - 1; r >= 0; r--) {
-    let hasAny = false;
-    for (let c = 0; c < 8; c++) { if (String(aToI[r][c] || '').trim() !== '') { hasAny = true; break; } }
-    if (hasAny) { lastDataIdx = r; break; }
-  }
+      const d = normalizeDate_(row[0]);
+      const name = String(row[2] || '').trim().toLowerCase();
+      if (!d || !name) continue;
 
-  for (let i = 0; i < records.length; i++) {
-    const rec = records[i] || {};
-    const visitDate = parseDate_(rec.date);
-    const lineName = String(rec.lineName || '').trim();
-    if (!visitDate || !lineName) {
-      summary.alerts.push('略過異常資料（缺日期或 LINE 名稱）：' + JSON.stringify(rec).slice(0, 80));
-      continue;
-    }
-    if (lineName.indexOf('測試') !== -1) {
-      summary.skipped.push(rec.date + ' ' + lineName + '（測試客人不寫入正式表）');
-      continue;
+      const key = d + '||' + name;
+      const partnerInSheet = String(row[1] || '').trim();
+      if (partnerInSheet === CONFIG.PARTNER_NAME) {
+        if (!partnerGroups.has(key)) partnerGroups.set(key, []);
+        partnerGroups.get(key).push({ rowNum: i + 2, rowValues: row });
+      } else if (partnerInSheet) {
+        if (!otherPartnerKeys.has(key)) otherPartnerKeys.set(key, []);
+        otherPartnerKeys.get(key).push('第 ' + (i + 2) + ' 列(' + partnerInSheet + ')');
+      }
     }
 
-    const visitKey = dateKey_(visitDate);
-    const lineKey = lineName.toLowerCase();
-    const matches = [];
-    for (let r = 0; r <= lastDataIdx; r++) {
-      if (String(aToI[r][1] || '').trim() !== CONFIG.PARTNER_NAME) continue;
-      if (String(aToI[r][2] || '').trim().toLowerCase() !== lineKey) continue;
-      const rowDate = parseDate_(aToI[r][0]);
-      if (!rowDate || dateKey_(rowDate) !== visitKey) continue;
-      matches.push(r);
-    }
+    let nextRow = lastDataRow + 1;
+    const added = [], updated = [], trackLogs = [], skipped = [], warnings = [];
 
-    if (matches.length >= 2) {
-      summary.alerts.push('找到 ' + matches.length + ' 列重複，安全略過：' + visitKey + ' ' + lineName);
-      continue;
-    }
-
-    let rowIdx = -1;
-    let isNew = false;
-
-    if (matches.length === 0) {
-      if (rec.trackOnly) {
-        summary.alerts.push('舊客僅補追蹤但在表上找不到列（絕不新增）：' + visitKey + ' ' + lineName);
+    for (const file of jsonFiles) {
+      let records;
+      try {
+        records = JSON.parse(file.getBlob().getDataAsString('UTF-8'));
+        if (!Array.isArray(records)) records = records.records || [];
+      } catch (err) {
+        warnings.push(file.getName() + ' JSON 解析失敗：' + err.message);
         continue;
       }
-      if (!STATUS_RANK[rec.status]) {
-        summary.alerts.push('購買狀態不合法，略過新增：' + visitKey + ' ' + lineName);
-        continue;
-      }
-      lastDataIdx += 1;
-      rowIdx = lastDataIdx;
-      const sheetRow = rowIdx + 2;
-      const reasonVal = (rec.status === '已購買' || rec.status === '報價單') ? '' : String(rec.reason || '');
-      const newRow = [visitDate, CONFIG.PARTNER_NAME, lineName, rec.status, reasonVal, String(rec.progress || ''), String(rec.timeline || ''), String(rec.note || ''), Boolean(rec.lineSent)];
-      sheet.getRange(sheetRow, 1, 1, 9).setValues([newRow]);
-      aToI[rowIdx] = newRow;
-      kToR[rowIdx] = ['', '', '', '', '', '', '', ''];
-      kToRFormulas[rowIdx] = ['', '', '', '', '', '', '', ''];
-      zVals[rowIdx] = [''];
-      zFormulas[rowIdx] = [''];
-      isNew = true;
-      summary.added.push(visitKey + ' ' + lineName + '（' + rec.status + '）');
-    } else {
-      rowIdx = matches[0];
-      const sheetRow = rowIdx + 2;
-      if (!rec.trackOnly) {
-        const cur = aToI[rowIdx];
-        let changed = false;
-        const curStatus = String(cur[3] || '').trim();
-        const newStatus = String(rec.status || '').trim();
-        if (STATUS_RANK[newStatus] && (!STATUS_RANK[curStatus] || STATUS_RANK[newStatus] > STATUS_RANK[curStatus])) { cur[3] = newStatus; changed = true; }
-        if (cur[3] === '已購買' || cur[3] === '報價單') { if (String(cur[4] || '').trim() !== '') { cur[4] = ''; changed = true; } }
-        else if (rec.reason && String(cur[4] || '').trim() === '') { cur[4] = rec.reason; changed = true; }
-        if (rec.progress && cur[5] !== rec.progress) { cur[5] = rec.progress; changed = true; }
-        if (rec.timeline && cur[6] !== rec.timeline) { cur[6] = rec.timeline; changed = true; }
-        const curNote = String(cur[7] || '');
-        if (rec.note && (curNote.trim() === '' || curNote.indexOf('1. 客戶需求：') === 0) && curNote !== rec.note) { cur[7] = rec.note; changed = true; }
-        if (rec.lineSent === true && cur[8] !== true) { cur[8] = true; changed = true; }
-        if (changed) {
-          sheet.getRange(sheetRow, 4, 1, 6).setValues([[cur[3], cur[4], cur[5], cur[6], cur[7], cur[8]]]);
-          summary.updated.push(visitKey + ' ' + lineName + '（' + cur[3] + '）');
+
+      let fileHadError = false;
+      for (const r of records) {
+        const parsedVisit = parseDateOnly_(r.date);
+        const dateStr = parsedVisit ? parsedVisit.key : '';
+        const partner = CONFIG.PARTNER_NAME;
+        const lineName = String(r.lineName || '').trim();
+        const trackOnly = r.trackOnly === true;
+        const status = String(r.status || '').trim();
+
+        if (!dateStr || !lineName) {
+          skipped.push((dateStr || '無日期') + '｜' + (lineName || '缺 LINE 名稱') + '（缺必填欄位）');
+          continue;
         }
+        if (!trackOnly && !CONFIG.VALID_STATUS.includes(status)) {
+          skipped.push(dateStr + '｜' + lineName + '（購買狀態不合法：' + status + '）');
+          continue;
+        }
+
+        const key = dateStr + '||' + lineName.toLowerCase();
+        const matches = partnerGroups.get(key) || [];
+
+        if (matches.length >= 2) {
+          warnings.push(dateStr + '｜' + lineName + ' 找到 ' + matches.length + ' 列（' + matches.map(m => '第 ' + m.rowNum + ' 列').join('、') + '），已整筆跳過未寫入');
+          skipped.push(dateStr + '｜' + lineName + '（同名多列，略過）');
+          continue;
+        }
+
+        if (trackOnly) {
+          if (matches.length === 0) {
+            warnings.push(dateStr + '｜' + lineName + '（trackOnly）找不到__PARTNER_NAME__的既有列，未新增也未寫入');
+            skipped.push(dateStr + '｜' + lineName + '（trackOnly 找不到舊列）');
+            continue;
+          }
+          syncTracksForRow_(sheet, matches[0].rowNum, lineName, dateStr, r, trackLogs, warnings);
+          continue;
+        }
+
+        let reason = (status === '已購買' || status === '報價單') ? '' : String(r.reason || '').trim();
+        if (reason && !CONFIG.VALID_REASONS.includes(reason)) {
+          warnings.push(lineName + ' 未下單原因不合法，已留空：' + reason);
+          reason = '';
+        }
+        let progress = String(r.progress || '').trim();
+        if (progress && !CONFIG.VALID_PROGRESS.includes(progress)) {
+          warnings.push(lineName + ' 目前進度不合法，已留空：' + progress);
+          progress = '';
+        }
+        let timeline = String(r.timeline || '').trim();
+        if (timeline && !CONFIG.VALID_TIMELINE.includes(timeline)) {
+          warnings.push(lineName + ' 需求時間不合法，已留空：' + timeline);
+          timeline = '';
+        }
+        const note = String(r.note || '').trim();
+        const lineSent = Boolean(r.lineSent);
+
+        if (matches.length === 1) {
+          const entry = matches[0];
+          const rowNum = entry.rowNum;
+          const cur = entry.rowValues;
+          const curStatus = String(cur[3] || '').trim();
+          const curReason = String(cur[4] || '').trim();
+          const curProgress = String(cur[5] || '').trim();
+          const curTimeline = String(cur[6] || '').trim();
+          const curNote = String(cur[7] || '');
+          const curSent = cur[8] === true;
+          const changes = [];
+
+          const nextStatus = (CONFIG.STATUS_RANK[status] || 0) > (CONFIG.STATUS_RANK[curStatus] || 0) ? status : curStatus;
+          if (nextStatus !== curStatus) {
+            sheet.getRange(rowNum, 4).setValue(nextStatus);
+            cur[3] = nextStatus;
+            changes.push('狀態：' + (curStatus || '空') + '→' + nextStatus);
+          }
+
+          let nextReason = curReason;
+          if (nextStatus === '已購買' || nextStatus === '報價單') {
+            nextReason = '';
+          } else if (reason) {
+            nextReason = reason;
+          }
+          if (nextReason !== curReason) {
+            sheet.getRange(rowNum, 5).setValue(nextReason);
+            cur[4] = nextReason;
+            changes.push(nextReason ? ('未下單原因→' + nextReason) : '清空未下單原因');
+          }
+
+          if (progress && progress !== curProgress) {
+            sheet.getRange(rowNum, 6).setValue(progress);
+            cur[5] = progress;
+            changes.push('目前進度→' + progress);
+          }
+          if (timeline && timeline !== curTimeline) {
+            sheet.getRange(rowNum, 7).setValue(timeline);
+            cur[6] = timeline;
+            changes.push('需求時間→' + timeline);
+          }
+
+          const isAutoNote = !curNote.trim() || curNote.trim().startsWith('1. 客戶需求：');
+          if (note && note !== curNote.trim()) {
+            if (isAutoNote) {
+              sheet.getRange(rowNum, 8).setValue(note);
+              cur[7] = note;
+              changes.push('更新備註');
+            } else {
+              warnings.push('第 ' + rowNum + ' 列 ' + lineName + ' 備註含人工文字，未覆蓋');
+            }
+          }
+
+          if (lineSent && !curSent) {
+            sheet.getRange(rowNum, 9).setValue(true);
+            cur[8] = true;
+            changes.push('補打勾已傳商品資訊');
+          }
+
+          if (changes.length > 0) {
+            updated.push('第 ' + rowNum + ' 列｜' + dateStr + '｜' + lineName + '（' + changes.join('、') + '）');
+          } else if (!Array.isArray(r.tracks) || r.tracks.length === 0) {
+            skipped.push(dateStr + '｜' + lineName + '（已存在且無變更，略過）');
+          }
+
+          syncTracksForRow_(sheet, rowNum, lineName, dateStr, r, trackLogs, warnings);
+          continue;
+        }
+
+        if (otherPartnerKeys.has(key)) {
+          warnings.push(dateStr + '｜' + lineName + ' 同日另有其他夥伴紀錄：' + otherPartnerKeys.get(key).join('、') + '（未動對方資料）');
+        }
+        if (nextRow > maxRows) {
+          warnings.push('追蹤池列數已達上限（' + maxRows + ' 列），請先往下新增空白列');
+          fileHadError = true;
+          break;
+        }
+        const checkRow = sheet.getRange(nextRow, 1, 1, 8).getValues()[0];
+        if (checkRow.some(c => String(c || '').trim() !== '')) {
+          warnings.push('第 ' + nextRow + ' 列非空白，已停止寫入以防覆蓋');
+          fileHadError = true;
+          break;
+        }
+
+        const newRowValues = [parsedVisit.dateObj, partner, lineName, status, reason, progress, timeline, note];
+        sheet.getRange(nextRow, 1, 1, 8).setValues([newRowValues]);
+        sheet.getRange(nextRow, 9).setValue(lineSent);
+
+        partnerGroups.set(key, [{ rowNum: nextRow, rowValues: newRowValues.concat([lineSent]) }]);
+        added.push('第 ' + nextRow + ' 列｜' + dateStr + '｜' + lineName + '｜' + status);
+        syncTracksForRow_(sheet, nextRow, lineName, dateStr, r, trackLogs, warnings);
+        nextRow++;
+      }
+
+      if (!fileHadError) file.moveTo(doneFolder);
+    }
+
+    if (CONFIG.SEND_SUMMARY_EMAIL && (added.length || updated.length || trackLogs.length || skipped.length || warnings.length)) {
+      const me = Session.getActiveUser().getEmail();
+      if (me) {
+        const body = [
+          '追蹤池自動同步結果',
+          '',
+          '【新增 (' + added.length + ')】',
+          added.length ? added.join('\\n') : '無',
+          '',
+          '【更新 A～I (' + updated.length + ')】',
+          updated.length ? updated.join('\\n') : '無',
+          '',
+          '【追蹤寫入 K～R／Z (' + trackLogs.length + ')】',
+          trackLogs.length ? trackLogs.join('\\n') : '無',
+          '',
+          '【跳過 (' + skipped.length + ')】',
+          skipped.length ? skipped.join('\\n') : '無',
+          '',
+          '【提醒 (' + warnings.length + ')】',
+          warnings.length ? warnings.join('\\n') : '無',
+        ].join('\\n');
+        MailApp.sendEmail(me, '[追蹤池自動同步] 新增 ' + added.length + '｜更新 ' + updated.length + '｜追蹤 ' + trackLogs.length, body);
       }
     }
-
-    if (Array.isArray(rec.tracks) && rec.tracks.length) {
-      writeTracks_(sheet, rowIdx, visitKey, lineName, rec.tracks, rec.nextContact, kToR, kToRFormulas, zVals, zFormulas, summary);
-    } else if (!isNew) {
-      summary.skipped.push(visitKey + ' ' + lineName + '（無需變更）');
-    }
+  } finally {
+    lock.releaseLock();
   }
-}
-
-function writeTracks_(sheet, rowIdx, visitKey, lineName, tracks, nextContact, kToR, kToRFormulas, zVals, zFormulas, summary) {
-  const sheetRow = rowIdx + 2;
-  const rowVals = kToR[rowIdx];
-  const rowFms = kToRFormulas[rowIdx];
-  const existingByDate = {};
-  let lastExistingKey = '';
-  const emptyPairs = [];
-
-  for (let p = 0; p < 4; p++) {
-    const dCol = p * 2, rCol = p * 2 + 1;
-    const dVal = rowVals[dCol], rVal = String(rowVals[rCol] || '').trim();
-    if (String(dVal || '').trim() === '' && rVal === '' && !rowFms[dCol] && !rowFms[rCol]) {
-      emptyPairs.push(p);
-    } else {
-      const parsed = parseDate_(dVal);
-      if (parsed) {
-        const dk = dateKey_(parsed);
-        existingByDate[dk] = rVal;
-        if (dk > lastExistingKey) lastExistingKey = dk;
-      }
-    }
-  }
-
-  for (let t = 0; t < tracks.length; t++) {
-    const item = tracks[t] || {};
-    const tDate = parseDate_(item.date);
-    const tRes = String(item.result || '').trim();
-    if (!tDate || CONFIG.VALID_TRACK_RESULTS.indexOf(tRes) === -1) continue;
-    const tk = dateKey_(tDate);
-    if (existingByDate[tk] !== undefined) {
-      if (existingByDate[tk] !== tRes) {
-        summary.alerts.push(visitKey + ' ' + lineName + '：' + tk + ' 表上已填「' + existingByDate[tk] + '」，與匯入「' + tRes + '」不同（保留原資料）');
-      }
-      continue;
-    }
-    if (lastExistingKey && tk < lastExistingKey) {
-      summary.alerts.push(visitKey + ' ' + lineName + '：匯入追蹤日 ' + tk + ' 早於最後追蹤日 ' + lastExistingKey + '（略過）');
-      continue;
-    }
-    if (!emptyPairs.length) break;
-    const pairIdx = emptyPairs.shift();
-    sheet.getRange(sheetRow, 11 + pairIdx * 2, 1, 2).setValues([[tDate, tRes]]);
-    rowVals[pairIdx * 2] = tDate;
-    rowVals[pairIdx * 2 + 1] = tRes;
-    existingByDate[tk] = tRes;
-    if (tk > lastExistingKey) lastExistingKey = tk;
-    summary.tracksAdded.push(visitKey + ' ' + lineName + ' → ' + tk + ' ' + tRes);
-  }
-
-  if (CONFIG.WRITE_NEXT_CONTACT_Z && nextContact) {
-    const ncDate = parseDate_(nextContact);
-    if (ncDate) {
-      const ncKey = dateKey_(ncDate);
-      if (String(zVals[rowIdx][0] || '').trim() === '' && !zFormulas[rowIdx][0] && (!lastExistingKey || ncKey > lastExistingKey)) {
-        sheet.getRange(sheetRow, 26).setValue(ncDate);
-        zVals[rowIdx][0] = ncDate;
-      }
-    }
-  }
-}
-
-function sendSummaryEmail_(summary) {
-  const to = CONFIG.NOTIFY_EMAIL || Session.getActiveUser().getEmail();
-  if (!to) return;
-  const lines = [
-    '夥伴：' + CONFIG.PARTNER_NAME,
-    '已處理檔案（已移至「已同步」）：' + (summary.files.join('、') || '無'),
-    '',
-    '【新增來客】' + summary.added.length + ' 筆',
-    summary.added.length ? summary.added.map(function (s) { return '・' + s; }).join('\\n') : '（無）',
-    '',
-    '【更新既有客戶 A～I】' + summary.updated.length + ' 筆',
-    summary.updated.length ? summary.updated.map(function (s) { return '・' + s; }).join('\\n') : '（無）',
-    '',
-    '【新增追蹤紀錄 K～R】' + summary.tracksAdded.length + ' 筆',
-    summary.tracksAdded.length ? summary.tracksAdded.map(function (s) { return '・' + s; }).join('\\n') : '（無）'
-  ];
-  if (summary.alerts.length) {
-    lines.push('', '【需要留意／安全略過】' + summary.alerts.length + ' 筆');
-    lines.push(summary.alerts.map(function (s) { return '⚠️ ' + s; }).join('\\n'));
-  }
-  MailApp.sendEmail(to, '[追蹤池同步完成] ' + CONFIG.PARTNER_NAME + '｜新增 ' + summary.added.length + '・更新 ' + summary.updated.length + '・追蹤 ' + summary.tracksAdded.length, lines.join('\\n'));
-}
-
-function parseDate_(v) {
-  if (!v) return null;
-  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
-  const m = String(v).match(/(\\d{4})[/-](\\d{1,2})[/-](\\d{1,2})/);
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
-}
-function dateKey_(d) { return d.getFullYear() + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + ('0' + d.getDate()).slice(-2); }
-function findFolder_(parent, name) { const it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : null; }
-function getOrCreateFolder_(parent, name) { return findFolder_(parent, name) || parent.createFolder(name); }`;
+}`;
 
   function buildCode(name) {
     const clean = String(name || '').trim() || '請改為你的名字';
-    return GS_TEMPLATE.replace('__PARTNER_NAME__', clean.replace(/'/g, "\\'"));
+    return GS_TEMPLATE.replaceAll('__PARTNER_NAME__', () => clean.replace(/'/g, "\\'"));
   }
 
   function openPage() {
@@ -377,11 +490,10 @@ function getOrCreateFolder_(parent, name) { return findFolder_(parent, name) || 
                 <span class="ag-gsel">setupFolders ▾</span>
               </div>
               <div class="ag-code">
-                <div class="cm">// 確認這裡的名字跟公司追蹤表 B 欄一模一樣</div>
                 <div>const CONFIG = {</div>
+                <div>  SPREADSHEET_ID: '16LIQ4…',</div>
                 <div class="hl">  PARTNER_NAME: '${esc(display)}',  // ← 已自動幫你填好！</div>
-                <div>  SHEET_ID: '16LIQ4xnnxKfwrE2oaVYINe7O-YSC5wZ1jIHWGhrsKUs',</div>
-                <div>  SHEET_NAME: '追蹤池', ...</div>
+                <div>  SEND_SUMMARY_EMAIL: true, ...</div>
               </div>
             </div>
           </section>
@@ -424,17 +536,14 @@ function getOrCreateFolder_(parent, name) { return findFolder_(parent, name) || 
               <button type="button" class="sm ${done[3] ? 'ag-ok' : ''}" data-ck="3">${done[3] ? '✓ 已完成' : '標記完成'}</button>
             </div>
             <ol class="ag-ol">
-              <li>回到 Apps Script 工具列下拉選單，切換成 <b><code>installHourlyTrigger</code></b>，點 <b>「▶ 執行」</b>。</li>
-              <li>下方執行記錄出現 <code>✅ 已設定每小時自動執行一次 syncPendingJson！</code> 就綁定成功了！</li>
-              <li>裝完後建議把下拉選單切回 <b><code>syncPendingJson</code></b>；以後剛丟檔案不想等整點，直接按 ▶ 執行就能立刻寫入。</li>
+              <li>回到 Apps Script，點左邊的 <b>鬧鐘圖示「觸發條件」</b>。</li>
+              <li>按右下角 <b>「＋ 新增觸發條件」</b>。</li>
+              <li>執行的功能選 <b><code>syncPendingJson</code></b>；活動來源選 <b>時間驅動</b>；類型選 <b>小時計時器</b>；間隔選 <b>每小時</b>。</li>
+              <li>按 <b>「儲存」</b>。剛丟檔案不想等的話，回程式畫面選 <code>syncPendingJson</code> 按 ▶ 執行。</li>
             </ol>
             <div class="ag-mock">
-              <div class="ag-mtop"><i></i><i></i><i></i><span>Apps Script 工具列 → 綁定每小時自動排程</span></div>
-              <div class="ag-gbar">
-                <span class="ag-gbtn hl">▶ 執行</span>
-                <span class="ag-gsel">installHourlyTrigger ▾</span>
-              </div>
-              <div class="ag-okbar">⏰ 排程已綁定：每小時自動掃描「待同步」資料夾（沒新檔不耗額度）</div>
+              <div class="ag-mtop"><i></i><i></i><i></i><span>Apps Script → 觸發條件</span></div>
+              <div class="ag-okbar">⏰ 清單出現一列：根據時間｜syncPendingJson，就完成了</div>
             </div>
           </section>
 
@@ -485,8 +594,8 @@ function getOrCreateFolder_(parent, name) { return findFolder_(parent, name) || 
       }
       if (h('[data-cp-code]')) {
         const nm = sheetName.trim();
-        if (!nm) toast('提醒：尚未輸入名字，已複製公版程式碼（記得填上你的名字）');
-        return copy(buildCode(nm), nm ? `已複製「${nm}」專屬程式碼！請到 Apps Script 貼上` : '已複製公版程式碼');
+        if (!nm) return toast('請先在上面填你在追蹤表 B 欄的名字');
+        return copy(buildCode(nm), `已複製「${nm}」的程式碼，到 Apps Script 全部貼上`, true);
       }
       const ck = h('[data-ck]');
       if (ck) {
