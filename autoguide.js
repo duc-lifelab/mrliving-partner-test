@@ -1,9 +1,5 @@
 'use strict';
-/* ============================================================================
-   小工具「夥伴專用」：如何串接自動化門市追蹤（App 內建互動圖解 4 步驟教學）
-   - 全程以純 HTML/CSS 繪製擬真操作畫面示意（無 AI 生圖）
-   - 自動帶入夥伴個人姓名產生專屬 Apps Script 程式碼，一鍵複製貼上即可完成安裝
-   ============================================================================ */
+/* 小工具「夥伴專用」：自動化門市追蹤教學。步驟和圖在 autosteps.js；這裡放程式碼公版和畫面 */
 window.AutoGuide = (() => {
   /* 跟朕彰實際在跑的那份 Apps Script 一字不差，只有名字換成夥伴的。不要在這裡加檔頭或改寫 */
   const GS_TEMPLATE = `const CONFIG = {
@@ -422,207 +418,65 @@ function syncPendingJson() {
     return GS_TEMPLATE.replaceAll('__PARTNER_NAME__', () => clean.replace(/'/g, "\\'"));
   }
 
+  const btns = (s, n) => [s.cp && `<button type="button" class="btn main" data-cp-code>${n ? '複製程式碼' : '先填名字，再複製程式碼'}</button>`, s.go && '<a class="btn line" href="https://script.google.com/home" target="_blank" rel="noopener">開啟 Apps Script</a>', s.exp && '<button type="button" class="btn line" data-go-exp>前往輸出頁</button>', s.drv && '<a class="btn line" href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">開啟雲端硬碟</a>'].filter(Boolean).join('');
+  const stepHtml = (s, n) => `<section class="card ag-one"><h2>${s.t}</h2>${s.pic ? `<div class="ag-pic">${s.pic}</div>` : ''}
+    ${s.l ? `<${s.plain ? 'ul' : 'ol'} class="ag-li">${s.l.map(x => `<li>${x}</li>`).join('')}</${s.plain ? 'ul' : 'ol'}>` : ''}${(s.qa || []).map(([q, a]) => `<div class="ag-qa"><b>${q}</b><p>${a}</p></div>`).join('')}
+    ${s.tip ? `<p class="ag-tip">${s.tip}</p>` : ''}${(b => b && `<div class="ag-bt">${b}</div>`)(btns(s, n))}</section>`;
+
+  let sheetName = null;   // 沒改過就用個人設定的名字
+  const nameNow = () => (sheetName ?? window.partnerName?.() ?? '').trim(), marks = () => store.get('ag.ch', {});
+  /* 頁面一直開著沒重新整理，會複製到舊程式碼：打開教學時先跟線上比版本，舊的就不給複製，先更新 */
+  let stale = false;
+  const verOf = h => (h.match(/autoguide\.js\?v=(\w+)/) || [])[1];
+  async function checkVer() {
+    try {
+      const r = await fetch('index.html', { cache: 'reload' }), now = r.ok && verOf(await r.text()), me = verOf($('script[src*="autoguide.js"]')?.getAttribute('src') || '');
+      stale = Boolean(now && me && now !== me);
+    } catch { }   // 沒網路就照常用
+  }
+  async function act(e) {   // 步驟裡的按鈕
+    const h = q => e.target.closest(q);
+    if (h('[data-cp-code]')) { if (stale) { toast('程式碼有新版，正在更新，請重新打開再複製'); setTimeout(() => location.reload(), 1500); return true }
+      const n = nameNow(); if (!n) { toast('先填你在追蹤表 B 欄的名字'); return true } await copy(buildCode(n), `已複製「${n}」的程式碼，到 Apps Script 全部貼上`, true); return true }
+    if (h('[data-go-exp]')) { window.Exporter?.open(); return true }
+    return false;
+  }
+
   function openPage() {
-    let sheetName = window.partnerName?.() || '';
-    let showGuide = false;
-    const done = store.get('ag.done', {});
-
-    const el = open('full', `
-      <header><div class="wrap"><div class="row">
-        <button class="ib" data-back aria-label="返回">${ic.back}</button>
-        <h1>如何自動化追蹤</h1>
-      </div></div></header>
-      <main class="wrap ag-wrap" id="ag-main"></main>
-    `, null, () => draw());
-
+    checkVer();
+    const el = open('full', `<header><div class="wrap"><div class="row"><button class="ib" data-back aria-label="返回">${ic.back}</button><h1>自動化追蹤教學</h1></div></div></header><main class="wrap ag-wrap" id="ag-main"></main>`, null, () => draw());
     function draw() {
-      const display = sheetName.trim() || '你的名字';
-      const doneCount = [1, 2, 3, 4].filter(n => done[n]).length;
-      $('#ag-main', el).innerHTML = `
-        <section class="ag-hero">
-          <span class="ag-badge">夥伴專用・3 分鐘自助安裝</span>
-          <h2>如何串接自動化門市追蹤</h2>
-          <p>只要在公司電腦照著下方 4 個步驟設定一次，之後每天按「一鍵輸出」把檔案丟進 Google Drive，系統每小時就會自動幫你填好公司追蹤池，完全不用手打！</p>
-          <div class="ag-hero-btns">
-            <button type="button" class="btn ag-cta" data-start-guide>${showGuide ? '收起教學步驟' : '點我看教學（4 步驟圖解）'}</button>
-          </div>
-        </section>
-
-        <section class="card ag-gen">
-          <h2>⚡ 你的專屬同步程式碼</h2>
-          <p class="hint" style="margin:2px 0 10px">先確認下面名字跟<b>公司追蹤表 B 欄「接待夥伴」</b>一字不差，按一下就能直接複製貼進 Apps Script！</p>
-          <div class="f" style="margin:0">
-            <label for="ag-nm">我在公司追蹤表 B 欄的名字</label>
-            <input id="ag-nm" value="${esc(sheetName)}" placeholder="例如：佩純、Cindy、晉緯" autocomplete="off" enterkeyhint="done">
-          </div>
-          <div class="two" style="margin-top:12px">
-            <button type="button" class="btn main" data-cp-code>一鍵複製程式碼</button>
-            <a class="btn line" href="https://script.google.com" target="_blank" rel="noopener" style="display:grid;place-items:center;text-decoration:none">開啟 Apps Script ↗</a>
-          </div>
-          <p class="hint" style="margin:8px 0 0">💡 建議在<b>公司電腦 Chrome</b> 打開本網頁登入，直接按「一鍵複製程式碼」貼過去最省事！</p>
-        </section>
-
-        <div id="ag-steps" ${showGuide ? '' : 'hidden'}>
-          <div class="ag-prog">
-            <span>安裝進度：<b>${doneCount}／4 步</b></span>
-            <i><u style="width:${doneCount * 25}%"></u></i>
-          </div>
-
-          <!-- 步驟 1 -->
-          <section class="card ag-step">
-            <div class="ag-sh">
-              <span class="ag-num">1</span>
-              <div><h3>建立專案並貼上專屬程式碼</h3><small>請用自己的公司 Gmail（@mrliving.com.tw）登入操作</small></div>
-              <button type="button" class="sm ${done[1] ? 'ag-ok' : ''}" data-ck="1">${done[1] ? '✓ 已完成' : '標記完成'}</button>
-            </div>
-            <ol class="ag-ol">
-              <li>在公司電腦用 Chrome 打開 <b>script.google.com</b>（可點上方按鈕直接開）。</li>
-              <li>點左上角 <b>「＋ 新專案」</b>，把專案標題改成 <b>追蹤池自動同步_${esc(display)}</b>。</li>
-              <li>把編輯器原本的 <code>function myFunction() {}</code> 全部刪除，貼上剛剛複製好的專屬程式碼。</li>
-              <li>確認 <code>PARTNER_NAME</code> 是 <b>'${esc(display)}'</b>，按上方 <b>💾 儲存</b>（或 <code>Ctrl+S</code>）。</li>
-            </ol>
-            <div class="ag-mock">
-              <div class="ag-mtop"><i></i><i></i><i></i><span>script.google.com/home/projects/.../edit</span></div>
-              <div class="ag-gbar">
-                <b>📄 追蹤池自動同步_${esc(display)}</b>
-                <span class="ag-gbtn hl">💾 儲存</span>
-                <span class="ag-gbtn">▶ 執行</span>
-                <span class="ag-gsel">setupFolders ▾</span>
-              </div>
-              <div class="ag-code">
-                <div>const CONFIG = {</div>
-                <div>  SPREADSHEET_ID: '16LIQ4…',</div>
-                <div class="hl">  PARTNER_NAME: '${esc(display)}',  // ← 已自動幫你填好！</div>
-                <div>  SEND_SUMMARY_EMAIL: true, ...</div>
-              </div>
-            </div>
-          </section>
-
-          <!-- 步驟 2 -->
-          <section class="card ag-step">
-            <div class="ag-sh">
-              <span class="ag-num">2</span>
-              <div><h3>一鍵自動建立資料夾（與首次授權）</h3><small>不用自己手動建資料夾！跑程式就會建在正確位置</small></div>
-              <button type="button" class="sm ${done[2] ? 'ag-ok' : ''}" data-ck="2">${done[2] ? '✓ 已完成' : '標記完成'}</button>
-            </div>
-            <ol class="ag-ol">
-              <li>在工具列中間下拉選單選 <b><code>setupFolders</code></b>，按左邊 <b>「▶ 執行」</b>。</li>
-              <li>第一次會跳出「審查權限」視窗，依下方 3 格順序點選允許即可（這是你自己帳號的腳本，請安心）。</li>
-              <li>完成後打開 <b>Google 雲端硬碟</b>，就會看到自動建好的資料夾！建議把 <b>「待同步」</b> 按右鍵 <b>「加到已加星號」</b>，以後丟檔案 1 秒找到。</li>
-            </ol>
-            <div class="ag-mock">
-              <div class="ag-mtop"><i></i><i></i><i></i><span>Google 第一次授權（僅需做這一次）</span></div>
-              <div class="ag-oauth">
-                <div><b>① 選公司帳號</b>點選你的 <code>@mrliving.com.tw</code> 帳號。</div>
-                <div><b>② 點左下角「進階」</b>看到「尚未驗證」別緊張，點 <b>進階</b> → 點 <b>前往專案（不安全）</b>。</div>
-                <div><b>③ 點右下角「允許」</b>同意讀寫自己的雲端硬碟與試算表即完成。</div>
-              </div>
-            </div>
-            <div class="ag-mock">
-              <div class="ag-mtop"><i></i><i></i><i></i><span>Google 雲端硬碟 → 我的雲端硬碟</span></div>
-              <div class="ag-tree">
-                <div class="ag-fd">📂 <b>追蹤池自動同步</b> <small>（自動建在我的雲端硬碟最外層）</small></div>
-                <div class="ag-fd sub hl">📥 <b>待同步</b> <em>平常把輸出檔丟這裡！</em></div>
-                <div class="ag-fd sub">✅ <b>已同步</b> <em class="g">寫完會自動移過來</em></div>
-              </div>
-            </div>
-          </section>
-
-          <!-- 步驟 3 -->
-          <section class="card ag-step">
-            <div class="ag-sh">
-              <span class="ag-num">3</span>
-              <div><h3>一鍵開啟「每小時自動掃描」</h3><small>每天自動跑 24 次（遠低於上限），丟檔後不用管它</small></div>
-              <button type="button" class="sm ${done[3] ? 'ag-ok' : ''}" data-ck="3">${done[3] ? '✓ 已完成' : '標記完成'}</button>
-            </div>
-            <ol class="ag-ol">
-              <li>回到 Apps Script，點左邊的 <b>鬧鐘圖示「觸發條件」</b>。</li>
-              <li>按右下角 <b>「＋ 新增觸發條件」</b>。</li>
-              <li>執行的功能選 <b><code>syncPendingJson</code></b>；活動來源選 <b>時間驅動</b>；類型選 <b>小時計時器</b>；間隔選 <b>每小時</b>。</li>
-              <li>按 <b>「儲存」</b>。剛丟檔案不想等的話，回程式畫面選 <code>syncPendingJson</code> 按 ▶ 執行。</li>
-            </ol>
-            <div class="ag-mock">
-              <div class="ag-mtop"><i></i><i></i><i></i><span>Apps Script → 觸發條件</span></div>
-              <div class="ag-okbar">⏰ 清單出現一列：根據時間｜syncPendingJson，就完成了</div>
-            </div>
-          </section>
-
-          <!-- 步驟 4 -->
-          <section class="card ag-step">
-            <div class="ag-sh">
-              <span class="ag-num">4</span>
-              <div><h3>平常怎麼輸出與更新？（3 秒搞定）</h3><small>新來客、更新購買狀態、補寫追蹤紀錄，全部用同一招</small></div>
-              <button type="button" class="sm ${done[4] ? 'ag-ok' : ''}" data-ck="4">${done[4] ? '✓ 已完成' : '標記完成'}</button>
-            </div>
-            <div class="ag-daily">
-              <div><b>① App 一鍵輸出</b>點底部「追蹤」→「輸出檔案」下載 <code>.json</code></div>
-              <span>➜</span>
-              <div><b>② 丟進待同步</b>拖進（或手機傳進）雲端硬碟「<b>追蹤池自動同步／待同步</b>」</div>
-              <span>➜</span>
-              <div><b>③ 自動寫入＋收信</b>每小時自動寫好公司表並寄確認信給你</div>
-            </div>
-            <div class="ag-safe">
-              <b>🛡️ 五大防呆保護，放心用不怕弄壞表：</b>
-              只寫「接待夥伴＝自己名字」的列・自動查重絕不重複新增・絕不覆蓋手動填過的格子・不動任何公式欄・自動剝除客人電話／地址／Email 個資。
-            </div>
-            <details class="ag-raw">
-              <summary>展開查看完整程式碼（共 1 份，不用自己改）</summary>
-              <pre>${esc(buildCode(sheetName))}</pre>
-            </details>
-            <button type="button" class="btn main" data-go-exp style="width:100%;margin-top:14px">設定好了！馬上前往「一鍵輸出追蹤池檔案」</button>
-          </section>
-        </div>
-      `;
+      const C = AutoSteps.chapters(nameNow()), m = marks(), next = C.find(c => !m[c.id] && c.id !== 'help' && c.id !== 'daily');
+      const row = c => `<button type="button" class="card ag-ch${c === next ? ' on' : ''}" data-ch="${c.id}"><span class="ag-num${m[c.id] ? ' ok' : ''}">${m[c.id] ? '✓' : C.indexOf(c) + 1}</span><span><b>${c.t}</b><small>${c.s}${c.steps.length > 1 ? `・${c.steps.length} 張圖` : ''}</small></span></button>`;
+      $('#ag-main', el).innerHTML = `<p class="hint" style="margin:0 2px 12px">每天把客人資料輸出、放進雲端硬碟，系統每 4 小時自動寫進公司追蹤表。</p>
+        <section class="card"><div class="f" style="margin:0"><label for="ag-nm">你在公司追蹤表 B 欄的名字（要一字不差）</label><input id="ag-nm" value="${esc(sheetName ?? window.partnerName?.() ?? '')}" placeholder="例如：佩純" autocomplete="off" enterkeyhint="done"></div><button type="button" class="btn main" data-cp-code style="width:100%;margin-top:10px">複製程式碼</button></section>
+        <h2 class="gh">第一次安裝，照順序做</h2>${C.slice(0, 4).map(row).join('')}<h2 class="gh">裝好之後</h2>${C.slice(4).map(row).join('')}`;
     }
-
-    el.addEventListener('input', e => {
-      if (e.target.id === 'ag-nm') {
-        sheetName = e.target.value;
-        const pre = $('.ag-raw pre', el);
-        if (pre) pre.textContent = buildCode(sheetName);
-      }
-    });
-
+    el.addEventListener('input', e => { if (e.target.id === 'ag-nm') sheetName = e.target.value });
     el.addEventListener('click', async e => {
-      const h = s => e.target.closest(s);
-      if (h('[data-back]')) return close();
-      if (h('[data-start-guide]')) {
-        showGuide = !showGuide;
-        draw();
-        if (showGuide) setTimeout(() => $('#ag-steps', el)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
-        return;
-      }
-      if (h('[data-cp-code]')) {
-        const nm = sheetName.trim();
-        if (!nm) return toast('請先在上面填你在追蹤表 B 欄的名字');
-        return copy(buildCode(nm), `已複製「${nm}」的程式碼，到 Apps Script 全部貼上`, true);
-      }
-      const ck = h('[data-ck]');
-      if (ck) {
-        const n = ck.dataset.ck;
-        done[n] = !done[n];
-        store.set('ag.done', done);
-        draw();
-        return;
-      }
-      if (h('[data-go-exp]')) {
-        await close();
-        return window.Exporter?.open();
-      }
+      if (e.target.closest('[data-back]')) return close(); if (await act(e)) return;
+      const b = e.target.closest('[data-ch]'); if (b) openChapter(b.dataset.ch);
     });
+    draw();
+  }
 
+  function openChapter(id) {   // 一次只看一步，看完最後一步才打勾
+    const C = AutoSteps.chapters(nameNow()), c = C.find(x => x.id === id), N = c.steps.length; let n = 0;
+    const el = open('full', `<header><div class="wrap"><div class="row"><button class="ib" data-back aria-label="返回">${ic.back}</button><h1>${c.t}</h1><span class="ag-cnt" aria-live="polite"></span></div></div></header><main class="wrap ag-wrap" id="ag-st"></main><div class="bar"><div class="wrap"><button type="button" class="btn line" data-pv>上一步</button><button type="button" class="btn main grow" data-nx></button></div></div>`);
+    const draw = () => {
+      $('#ag-st', el).innerHTML = stepHtml(c.steps[n], nameNow()); $('.ag-cnt', el).textContent = N > 1 ? `${n + 1}／${N}` : '';
+      $('[data-pv]', el).hidden = !n; $('[data-nx]', el).textContent = n + 1 < N ? '做好了，下一步' : id === 'help' ? '返回' : '看完了，打勾'; el.scrollTop = 0;
+    };
+    el.addEventListener('click', async e => {
+      const h = q => e.target.closest(q); if (h('[data-back]')) return close(); if (await act(e)) return;
+      if (h('[data-pv]')) { n--; return draw() }
+      if (h('[data-nx]')) { if (n + 1 < N) { n++; return draw() } if (id !== 'help') store.set('ag.ch', { ...marks(), [id]: 1 }); return close() }
+    });
     draw();
   }
 
   // 註冊到小工具清單「夥伴專用」分類
-  if (typeof TOOLS !== 'undefined' && Array.isArray(TOOLS)) {
-    TOOLS.push({
-      name: '如何串接自動化門市追蹤',
-      g: '夥伴專用',
-      sub: '點我看 4 步驟教學＋一鍵複製專屬程式碼，自己就能完成建置',
-      run: () => openPage()
-    });
-  }
+  if (typeof TOOLS !== 'undefined' && Array.isArray(TOOLS)) TOOLS.push({ name: '如何串接自動化門市追蹤', g: '夥伴專用', sub: '一步一張圖：安裝、上傳、每天下班怎麼用', run: () => openPage() });
 
-  return { open: openPage };
+  return { open: openPage, buildCode };
 })();

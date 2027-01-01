@@ -310,7 +310,7 @@ window.Exporter = (() => {
           <h2>輸出後怎麼同步到公司追蹤表？</h2>
           <p class="hint" style="margin:4px 0 0">1. 點下方按鈕下載 <code>.json</code> 檔案（已自動去個資，不含電話、地址、Email）。</p>
           <p class="hint" style="margin:4px 0 0">2. 把檔案丟進你的 Google Drive「<b>追蹤池自動同步／待同步</b>」資料夾。</p>
-          <p class="hint" style="margin:4px 0 0">3. Apps Script 每小時會自動掃描寫入（也可手動按執行），寫完會自動移到「已同步」並寄確認信給你。</p>
+          <p class="hint" style="margin:4px 0 0">3. 系統每 4 小時自動寫入（也可以手動按執行），寫完會自動移到「已同步」並寄確認信給你。</p>
         </section>
       `;
 
