@@ -30,7 +30,7 @@ input::placeholder,textarea::placeholder{color:var(--hold)}
 h1,h2,h3,p{margin:0}
 .wrap{max-width:640px;margin:0 auto}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(120% 60% at 100% 0,rgba(255,250,242,.68),transparent 60%),var(--bg)}
-.full{isolation:isolate;overflow-x:hidden;contain:layout style;background:linear-gradient(180deg,#EFE6DC 0%,var(--bg) 38%)}#app{overflow-x:clip}.tron,.tron *{animation:none!important}
+.full{isolation:isolate;overflow-x:hidden;background:linear-gradient(180deg,#EFE6DC 0%,var(--bg) 38%)}#app{overflow-x:clip}.tron,.tron *{animation:none!important}
 
 /* 頁首 */
 header{position:sticky;top:0;z-index:5;background:linear-gradient(rgba(232,221,208,.94),rgba(232,221,208,.78));-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:0 1px 0 rgba(255,255,255,.4),0 2px 0 -1px rgba(133,107,87,.12);padding:calc(10px + var(--safe-t)) 16px 10px}

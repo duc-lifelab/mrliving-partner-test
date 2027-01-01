@@ -221,9 +221,14 @@ window.Cloud = (() => {
     });
 
     async function pullVisits() {
-      const { data, error } = await c.from('partner_visits').select('id, data').eq('user_id', uid);
-      if (error) throw error;
-      const snap = wrapDocs(data || []);
+      const rows = [];
+      for (let from = 0; ; from += 1000) {   // 雲端一次最多回 1000 筆，沒讀完的會被當成刪掉
+        const { data, error } = await c.from('partner_visits').select('id, data').eq('user_id', uid).order('id').range(from, from + 999);
+        if (error) throw error;
+        rows.push(...(data || []));
+        if ((data || []).length < 1000) break;
+      }
+      const snap = wrapDocs(rows);
       listeners.visits.forEach(fn => fn(snap));
       return snap;
     }

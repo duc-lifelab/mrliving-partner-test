@@ -384,7 +384,7 @@ function home() {
       const top = vs.filter(v => [v.line, v.name, v.desc].some(x => flat(x).includes(q)) || dateHit(v, q)), rest = vs.filter(v => !top.includes(v) && flat([v.needs, v.memo, v.track, area(v), ...(v.items || []).map(i => i.name)].join(' ')).includes(q));
       html = dayList(top, 1) + (rest.length ? `<p class="hint also">${top.length ? '另外 ' : '名稱沒有符合的，'}${rest.length} 位在需求、地區或品項裡有提到</p>${dayList(rest, 1)}` : '');
     } else html = one ? vs.filter(v => v.start.slice(0, 10) === td).sort((a, b) => !!a.end - !!b.end).map(card).join('') : dayList(vs, wide);
-    $('#list').innerHTML = html || `<p class="empty">${all.length ? (q || homeD ? '找不到符合的客戶' : one ? '以前的客人，用上面搜尋，或按「日期」選一天。' : '這個分類目前沒有客戶') : S.nodb ? '讀不到客戶資料。請確認有登入 Claude，再重新打開這個連結。' : S.slow ? '網路比較慢，客戶資料還沒讀到。可以先新增客戶，連上後會自動存。' : S.ready ? '客人進門時按「新增客戶」，會自動記下開始時間。' : '讀取客戶資料中…'}</p>`;
+    $('#list').innerHTML = html || `<p class="empty">${all.length ? (q || homeD ? '找不到符合的客戶' : one ? '以前的客人，用上面搜尋，或按「日期」選一天。' : '這個分類目前沒有客戶') : S.nodb ? '讀不到客戶資料。請確認網路和登入狀態，再重新打開這個頁面。' : S.slow ? '網路比較慢，客戶資料還沒讀到。可以先新增客戶，連上後會自動存。' : S.ready ? '客人進門時按「新增客戶」，會自動記下開始時間。' : '讀取客戶資料中…'}</p>`;
     $('[data-clr]').hidden = !homeQ; keys = $$('#list [data-fold]').map(b => [b.dataset.fold, b.getAttribute('aria-expanded') === 'true']);
     const a = $('[data-all]'); a.parentElement.hidden = keys.length < 2; a.textContent = keys.some(k => k[1]) ? '全部收合' : '全部打開';
   };
@@ -635,7 +635,7 @@ async function picker(v) {
         [...g].map(([p, l]) => `<div class="ghead"><h2>${esc(p.name)}</h2><button data-p="${esc(p.name)}">看整個系列</button></div><div class="igrid">${l.map(i => shot(v, i)).join('')}</div>`).join('') +
         (shown.length > more ? `<button class="btn line" style="width:100%;margin-top:14px" data-more>再顯示（還有 ${shown.length - more} 張）</button>` : '') +
         (cs.length ? `<div class="ghead"><h2>手動新增過的</h2></div><div class="igrid">${cs.map(c => cshot(v, c)).join('')}</div>` : '') +
-        (!prods.length && !shown.length && !cs.length ? `<p class="empty">圖庫找不到「${esc(q.trim())}」。<br>可以少打一個詞再試；剛放進圖庫的，請跟 Claude 說「更新接待圖庫」。</p>` : '') + add;
+        (!prods.length && !shown.length && !cs.length ? `<p class="empty">圖庫找不到「${esc(q.trim())}」。<br>可以少打一個詞再試；找不到的新品，請跟朕彰說，或用下面的「手動新增」。</p>` : '') + add;
     } else {
       const fr = zone === S.cat.zones[0].name && !type ? freq() : [];
       const seen = new Set();
