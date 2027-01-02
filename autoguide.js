@@ -3,7 +3,7 @@
 window.AutoGuide = (() => {
   /* 跟朕彰實際在跑的那份 Apps Script 一字不差，只有名字換成夥伴的。不要在這裡加檔頭或改寫 */
   const GS_TEMPLATE = `const CONFIG = {
-  SPREADSHEET_ID: '16LIQ4xnnxKfwrE2oaVYINe7O-YSC5wZ1jIHWGhrsKUs',
+  SPREADSHEET_ID: '__SHEET_ID__',
   SHEET_NAME: '追蹤池',
   ROOT_FOLDER_NAME: '追蹤池自動同步',
   PENDING_FOLDER_NAME: '待同步',
@@ -415,7 +415,9 @@ function syncPendingJson() {
 
   function buildCode(name) {
     const clean = String(name || '').trim() || '請改為你的名字';
-    return GS_TEMPLATE.replaceAll('__PARTNER_NAME__', () => clean.replace(/'/g, "\\'"));
+    const sheet = window.SHARED?.track?.sheet || '';   // 公司試算表的代號放雲端，登入後才拿得到
+    if (!sheet) return '';
+    return GS_TEMPLATE.replace('__SHEET_ID__', () => sheet).replaceAll('__PARTNER_NAME__', () => clean.replace(/'/g, "\\'"));
   }
 
   const btns = (s, n) => [s.cp && `<button type="button" class="btn main" data-cp-code>${n ? '複製程式碼' : '先填名字，再複製程式碼'}</button>`, s.go && '<a class="btn line" href="https://script.google.com/home" target="_blank" rel="noopener">開啟 Apps Script</a>', s.exp && '<button type="button" class="btn line" data-go-exp>前往輸出頁</button>', s.drv && '<a class="btn line" href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">開啟雲端硬碟</a>'].filter(Boolean).join('');
@@ -437,7 +439,7 @@ function syncPendingJson() {
   async function act(e) {   // 步驟裡的按鈕
     const h = q => e.target.closest(q);
     if (h('[data-cp-code]')) { if (stale) { toast('程式碼有新版，正在更新，請重新打開再複製'); setTimeout(() => location.reload(), 1500); return true }
-      const n = nameNow(); if (!n) { toast('先填你在追蹤表 B 欄的名字'); return true } await copy(buildCode(n), `已複製「${n}」的程式碼，到 Apps Script 全部貼上`, true); return true }
+      const n = nameNow(); if (!n) { toast('先填你在追蹤表 B 欄的名字'); return true } const code = buildCode(n); if (!code) { toast('程式碼還沒準備好，請確認有登入、網路正常再按一次'); return true } await copy(code, `已複製「${n}」的程式碼，到 Apps Script 全部貼上`, true); return true }
     if (h('[data-go-exp]')) { window.Exporter?.open(); return true }
     return false;
   }

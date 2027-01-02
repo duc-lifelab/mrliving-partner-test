@@ -1,3 +1,9 @@
 # 私有商品目錄與話術資料已移至 Supabase Private Storage (app-assets/data.json)，不推上公開 repo
 data.json
 .DS_Store
+
+# 圖檔和資料只放 Supabase 私有儲存區（登入才讀得到），不推上公開 repo
+img/
+guide/
+real/
+pack/

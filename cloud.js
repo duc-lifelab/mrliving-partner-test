@@ -153,16 +153,55 @@ window.Cloud = (() => {
     return await renderLogin();
   }
 
+  /* ── 圖檔放在私有儲存區：sw.js 帶著登入權杖去拿，沒登入拿不到 ── */
+  const STORE = 'mr-assets-1';
+  let locker = null;
+  function openLocker() {
+    return locker ||= (async () => {
+      const sw = navigator.serviceWorker;
+      if (!sw || !window.caches) throw new Error('這個瀏覽器開不了圖庫，請用 Safari 或 Chrome 的一般視窗（不要用無痕）');
+      sw.addEventListener('message', async e => {
+        if (e.data?.type !== 'mr-auth' || !e.ports[0]) return;
+        let s = null;
+        try { s = (await client().auth.getSession()).data?.session } catch { }
+        e.ports[0].postMessage(s ? { token: s.access_token, base: CFG.supabaseUrl.trim(), key: CFG.supabaseAnonKey.trim(), bucket: CFG.privateDataBucket || 'app-assets' } : null);
+      });
+      sw.startMessages();
+      await sw.register('sw.js', { updateViaCache: 'none' });
+      await sw.ready;
+      if (!sw.controller) await new Promise(ok => { sw.addEventListener('controllerchange', ok, { once: true }); setTimeout(ok, 4000) });
+      if (!sw.controller) {   // 強制重新整理時會沒接上，重開一次就好
+        if (sessionStorage.getItem('mr.sw')) throw new Error('圖庫還沒接上，請把這一頁關掉重開');
+        sessionStorage.setItem('mr.sw', '1'); location.reload(); await new Promise(() => { });
+      }
+      sessionStorage.removeItem('mr.sw');
+    })().catch(e => { locker = null; throw e });
+  }
+
+  /* 圖庫換新之後，手機上用不到的舊圖一起清掉 */
+  async function sweep(d) {
+    try {
+      const txt = JSON.stringify(d), keep = new Set([...d.packs.map(n => 'img/' + n), ...(txt.match(/guide\/[0-9a-f]+\.webp/g) || [])]);
+      const box = await caches.open(STORE), root = new URL('./', location.href).href;
+      for (const r of await box.keys()) {
+        const p = r.url.slice(root.length);
+        if (/^(img\/([gtq]\d|c_)|guide\/)/.test(p) && !keep.has(p)) await box.delete(r);
+      }
+    } catch { }
+  }
+
   /* ── 登入後才載入商品與話術資料 data.json ── */
   async function loadCatalog() {
     if (!PREVIEW && hasConfig() && user) {
+      await openLocker();
       try {
         const bucket = CFG.privateDataBucket || 'app-assets';
         const path = CFG.privateDataPath || 'data.json';
         const { data, error } = await client().storage.from(bucket).download(path);
         if (!error && data) {
-          const txt = await data.text();
-          return JSON.parse(txt);
+          const d = JSON.parse(await data.text());
+          sweep(d);
+          return d;
         }
       } catch (e) {
         console.warn('Private storage data.json 未就緒，嘗試備援：', e);
@@ -253,6 +292,7 @@ window.Cloud = (() => {
       try {
         const { data: sRows } = await c.from('app_shared_conf').select('key, data');
         shared = sRows || [];
+        window.SHARED = Object.fromEntries(shared.map(r => [r.key, r.data]));   // 登入後才拿得到的共用設定
       } catch { }
 
       const confDocs = [];
@@ -393,6 +433,7 @@ window.Cloud = (() => {
         if (!confirm('確定要登出嗎？（未上傳的資料會留在這台裝置，重新登入後會自動補傳）')) return;
         try { if (rtChannel) { client()?.removeChannel(rtChannel); rtChannel = null } } catch { }
         try { await client()?.auth.signOut() } catch { }
+        try { await caches.delete(STORE) } catch { }   // 登出就把手機上的圖清掉
         location.reload();
       };
     });
